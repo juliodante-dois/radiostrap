@@ -12,3 +12,4 @@ pub mod log;
 pub mod paths;
 pub mod runner;
 pub mod studio;
+pub mod theme;
