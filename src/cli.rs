@@ -14,12 +14,12 @@ use crate::paths::Dirs;
 
 /// Usage text.
 pub const USAGE: &str = "\
-Usage: radiostrap [COMMAND]
+Usage: radiostrap <COMMAND>
 
 Commands:
   install [--force]      Create the prefix and install the latest Roblox Studio
   update                 Install the latest Studio if newer
-  run [-- ARGS]          Launch Studio (default)
+  run [-- ARGS]          Launch Studio
   url URI                Open a roblox-studio: / roblox-studio-auth: URI
   mcp [--print-config]   Bridge Studio's MCP server over stdio
   register               Register the Studio URL scheme handlers
@@ -61,6 +61,26 @@ pub enum Command {
     Help,
     /// `--version`
     Version,
+}
+
+impl Command {
+    /// Short name used in session log file names.
+    #[must_use]
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Install { .. } => "install",
+            Self::Update => "update",
+            Self::Run(_) => "run",
+            Self::Url(_) => "url",
+            Self::Mcp { .. } => "mcp",
+            Self::Register => "register",
+            Self::Doctor => "doctor",
+            Self::Kill => "kill",
+            Self::ConfigShow | Self::ConfigPath => "config",
+            Self::Wine(_) => "wine",
+            Self::Help | Self::Version => "help",
+        }
+    }
 }
 
 fn usage(error: impl std::fmt::Display) -> Error {
@@ -141,14 +161,12 @@ fn parse_subcommand(name: &str, parser: &mut lexopt::Parser) -> Result<Command> 
 pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command> {
     let mut parser = lexopt::Parser::from_args(args);
     match parser.next().map_err(usage)? {
-        None => Ok(Command::Run(Vec::new())),
-        Some(Short('h') | Long("help")) => Ok(Command::Help),
+        None | Some(Short('h') | Long("help")) => Ok(Command::Help),
         Some(Short('V') | Long("version")) => Ok(Command::Version),
         Some(Value(name)) => {
             let name = name.string().map_err(usage)?;
             parse_subcommand(&name, &mut parser)
         }
-        Some(Long("")) => Ok(Command::Run(rest(&mut parser)?)),
         Some(other) => Err(usage(other.unexpected())),
     }
 }
@@ -160,6 +178,7 @@ fn build_context() -> Result<Context> {
         dirs,
         config,
         http: Http::new(),
+        session_log: None,
     })
 }
 
@@ -180,9 +199,13 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> Result<ExitCode> {
         Command::Mcp { print_config: true } => return commands::mcp::print_config(),
         _ => {}
     }
-    let ctx = build_context()?;
+    let mut ctx = build_context()?;
     // MCP owns the terminal's streams: log to file only.
-    crate::log::init(&ctx.dirs.logs(), !matches!(command, Command::Mcp { .. }));
+    ctx.session_log = crate::log::init(
+        &ctx.dirs.logs(),
+        !matches!(command, Command::Mcp { .. }),
+        command.name(),
+    );
     dispatch(&ctx, command)
 }
 
@@ -212,8 +235,9 @@ mod tests {
     }
 
     #[test]
-    fn default_is_run() {
-        assert_eq!(p(&[]).unwrap(), Command::Run(vec![]));
+    fn no_args_prints_help_and_run_is_explicit() {
+        assert_eq!(p(&[]).unwrap(), Command::Help);
+        assert_eq!(p(&["run"]).unwrap(), Command::Run(vec![]));
         assert_eq!(
             p(&["run", "--", "-x"]).unwrap(),
             Command::Run(vec!["-x".into()])

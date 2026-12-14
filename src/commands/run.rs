@@ -4,9 +4,32 @@ use std::ffi::OsString;
 use std::process::ExitCode;
 
 use super::exit_code;
+use crate::banner::{self, BannerInfo};
 use crate::context::Context;
-use crate::error::Result;
-use crate::{runner, studio, theme};
+use crate::error::{Error, Result};
+use crate::runner::Runner;
+use crate::{deploy, fflags, runner, studio, theme};
+
+/// Collect what the banner reports.
+fn banner_info(ctx: &Context, runner: &dyn Runner) -> Result<BannerInfo> {
+    let studio = &ctx.config.studio;
+    let effective = fflags::merge(studio.renderer, &studio.fflags);
+    Ok(BannerInfo {
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        runner: runner.kind().to_owned(),
+        runner_binary: runner.binary().to_path_buf(),
+        studio_version: deploy::installed_version(ctx)?.map(|v| v.to_string()),
+        renderer: studio.renderer.to_string(),
+        theme: format!("{:?}", studio.theme).to_lowercase(),
+        webview: studio.webview.clone(),
+        flags: effective.flags,
+        overridden_flags: effective.overridden,
+        env_keys: ctx.config.env.keys().cloned().collect(),
+        extra_args: studio.extra_args.clone(),
+        config_file: ctx.dirs.config_file(),
+        session_log: ctx.session_log.clone(),
+    })
+}
 
 /// Run `radiostrap run [-- args]`.
 ///
@@ -14,8 +37,19 @@ use crate::{runner, studio, theme};
 /// Returns an error when Studio is missing or cannot be spawned.
 pub fn run(ctx: &Context, args: &[OsString]) -> Result<ExitCode> {
     let runner = runner::select(&ctx.config, &ctx.dirs)?;
+    let text = banner::render(&banner_info(ctx, &*runner)?);
+    // The banner is for people: stderr, so stdout stays clean.
+    eprint!("{text}");
+    log::info!("config: {}", ctx.dirs.config_file().display());
+    if deploy::installed_version(ctx)?.is_none() {
+        return Err(Error::Deploy(
+            "Studio not installed; run `radiostrap install`".to_owned(),
+        ));
+    }
     if let Err(error) = theme::apply(ctx, &*runner) {
         log::warn!("could not apply theme: {error}");
     }
-    studio::launch(ctx, &*runner, args).map(exit_code)
+    let status = studio::launch(ctx, &*runner, args)?;
+    log::info!("Studio exited: {status}");
+    Ok(exit_code(status))
 }

@@ -12,4 +12,6 @@ pub struct Context {
     pub config: Config,
     /// HTTP client.
     pub http: Http,
+    /// Log file of this session, when it could be created.
+    pub session_log: Option<std::path::PathBuf>,
 }
