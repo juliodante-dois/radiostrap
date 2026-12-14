@@ -20,6 +20,13 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 [dev-dependencies]
 tempfile = "3.27.0"
 
+[profile.release]
+opt-level = 2
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
 [lints.rust]
 unsafe_code = "forbid"
 
