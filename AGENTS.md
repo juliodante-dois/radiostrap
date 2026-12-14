@@ -20,7 +20,10 @@ cargo fmt --check
 - `src/error.rs` — `Error` (`thiserror`), `Result`, `IoContext`.
 - `src/paths.rs` — `Dirs` (XDG), `find_in_path`.
 - `src/config.rs` — `config.toml` (`[runner]`, `[studio]`, `[env]`, `deny_unknown_fields`).
-- `src/log.rs` — tiny `log` backend: stderr (optional) + `logs/radiostrap.log`; `RADIOSTRAP_LOG=error|warn|info|debug`.
+- `src/log.rs` — tiny `log` backend: stderr (optional) + one file per process, `logs/session-<UTC stamp>-<pid>-<command>.log` (`latest.log` symlink, newest 20 kept); `RADIOSTRAP_LOG=error|warn|info|debug`. Never log command-line URIs (auth tokens).
+- `src/render.rs` — `Renderer` (`vulkan` default, `dxvk`, `opengl`): Roblox `FFlagDebugGraphics*` flags and Wine/`WebView2` env per backend; merged under user `[env]` in `runner::select`.
+- `src/fflags.rs` — `FlagValue`, merge of `[studio.fflags]` with renderer flags (renderer wins, conflict warned), writes `ClientSettings/ClientAppSettings.json` before each launch.
+- `src/banner.rs` — ASCII art + effective config, printed to stderr by `run`.
 - `src/http.rs` — blocking `ureq` wrapper (30s connect, 300s per request).
 - `src/runner/` — `Runner` trait, `Wine`, `Umu`, `select`. The only seam to Wine/Proton; keep Wine specifics here.
 - `src/deploy/` — `version` (latest lookup), `manifest` (parse), `layout` (package→dir map), `download` (md5, cache), `extract` (zip-slip guard), `mod` (install).
@@ -28,6 +31,8 @@ cargo fmt --check
 - `src/theme.rs` — write a `.reg` that makes Wine follow the desktop's light/dark preference (XDG portal via `gdbus`, then `gsettings`); applied by `run`.
 - `src/studio.rs` — launch `RobloxStudioBeta.exe` through the runner.
 - `src/desktop.rs` — `.desktop` entry rendering and `xdg-mime` registration.
+
+Running `radiostrap` with no arguments prints help; Studio starts only with `radiostrap run`.
 
 Data: prefix `~/.local/share/radiostrap/prefix`, `current-version`, `downloads/`; logs `~/.local/state/radiostrap/logs`; config `~/.config/radiostrap/config.toml`. Studio is installed in the prefix at `%LOCALAPPDATA%\Roblox\Versions\<version>\` (Windows layout).
 
@@ -37,10 +42,29 @@ Data: prefix `~/.local/share/radiostrap/prefix`, `current-version`, `downloads/`
 - New dependency requires: no existing crate/std equivalent, small transitive tree (`cargo tree`), justified in the commit message.
 - Functions ≤ ~40 lines, one job; modules have a `//!` doc line; public items documented; names are full words.
 - Errors carry context (path/URL/command); user-facing messages say what to do next.
-- Never write to stdout except `doctor`, `config show|path`, `mcp --print-config`; everything else uses `log`.
+- Never write to stdout except `doctor`, `config show|path`, `mcp --print-config`, `--help`, `--version`; everything else uses `log` (the `run` banner goes to stderr).
+- `unsafe` is forbidden (`unsafe_code = "forbid"`); no hot path here justifies it. Lift the lint only with a measured benchmark and a `// SAFETY:` comment.
 - Pure logic (manifest parse, desktop entry, command construction) separated from I/O so it is unit-testable; no tests that hit the network or need Wine (put those behind `#[ignore]`).
 - Never touch user dirs in tests; use `Dirs::under(tempdir)`.
 - Unverified external facts must be marked `unverified` in code comments until checked.
+
+## Config
+`~/.config/radiostrap/config.toml` (TOML only; unknown keys are errors):
+```toml
+[runner]            # kind = "auto" | "wine" | "umu"; wine_bin, umu_bin, proton_path
+kind = "auto"
+[studio]
+renderer = "vulkan" # "vulkan" | "dxvk" | "opengl"
+theme = "auto"      # "auto" | "light" | "dark"
+webview = "144.0.3719.92"   # "" disables WebView2 install
+extra_args = []
+[studio.fflags]     # bool, integer or string; renderer FFlags override conflicting entries
+DFIntTaskSchedulerTargetFps = 144
+[env]               # applied last, overrides renderer env (e.g. WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS)
+```
+`dxvk` selects the D3D11 backend; Proton (`umu`) bundles DXVK, plain Wine needs DXVK installed in the prefix by the user (not managed here).
+
+Release profile: `opt-level = 2`, fat LTO, `codegen-units = 1`, `panic = "abort"`, `strip = true`.
 
 ## Dependencies policy
 Current set: `lexopt`, `serde`, `toml`, `serde_json`, `ureq` (rustls), `zip` (deflate only), `md-5`, `sha2`, `thiserror`, `log`; dev: `tempfile`. Own logger instead of `env_logger`. `native-tls` is not allowed.
