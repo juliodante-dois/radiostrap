@@ -1,0 +1,33 @@
+[package]
+name = "radiostrap"
+version = "0.1.0"
+edition = "2024"
+description = "Install, update and run Roblox Studio on Linux with AI (MCP) support"
+license = "MIT"
+
+[dependencies]
+lexopt = "0.3.2"
+log = { version = "0.4.35", features = ["std"] }
+md-5 = "0.11.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+toml = "1.2.3"
+ureq = "3.6.0"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+todo = "deny"
+dbg_macro = "deny"
+print_stdout = "warn"
+pedantic = { level = "warn", priority = -1 }
