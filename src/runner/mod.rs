@@ -15,6 +15,9 @@ use crate::config::{Config, RunnerKind};
 use crate::error::{Error, Result};
 use crate::paths::{Dirs, find_in_path};
 
+/// Disable Mono/Gecko prompts and host menu entries (same set Vinegar uses).
+pub(crate) const DLL_OVERRIDES: &str = "winemenubuilder.exe,mscoree,mshtml=";
+
 /// Something that can run Windows programs inside the Radiostrap prefix.
 pub trait Runner {
     /// Short runner name (`wine` or `umu`).

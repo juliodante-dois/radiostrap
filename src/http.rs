@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use crate::error::{Error, IoContext, Result};
 
+const MICROSOFT_ROOT_PEM: &[u8] = include_bytes!("deploy/microsoft_root.pem");
+
 /// Thin wrapper over a `ureq` agent.
 pub struct Http {
     agent: ureq::Agent,
@@ -20,13 +22,47 @@ impl Http {
     /// Create a client: 30s connect timeout, 300s per request.
     #[must_use]
     pub fn new() -> Self {
+        Self::with_roots(None)
+    }
+
+    /// Client trusting only the Microsoft root CA (needed for the Edge update API).
+    #[must_use]
+    pub fn microsoft() -> Self {
+        Self::with_roots(Some(MICROSOFT_ROOT_PEM))
+    }
+
+    fn with_roots(pem: Option<&[u8]>) -> Self {
+        let mut tls = ureq::tls::TlsConfig::builder();
+        if let Some(root) = pem.and_then(|pem| ureq::tls::Certificate::from_pem(pem).ok()) {
+            tls = tls.root_certs(ureq::tls::RootCerts::new_with_certs(&[root]));
+        }
         let config = ureq::Agent::config_builder()
+            .tls_config(tls.build())
             .timeout_connect(Some(Duration::from_secs(30)))
             .timeout_global(Some(Duration::from_secs(300)))
             .build();
         Self {
             agent: config.into(),
         }
+    }
+
+    /// POST an empty body (or `body` as JSON when given) and return the response text.
+    ///
+    /// # Errors
+    /// Returns [`Error::Http`] on network or status failure.
+    pub fn post_text(&self, url: &str, json_body: Option<&str>) -> Result<String> {
+        let request = self.agent.post(url);
+        let mut response = match json_body {
+            Some(body) => request
+                .header("content-type", "application/json")
+                .send(body),
+            None => request.send_empty(),
+        }
+        .map_err(|e| Self::fail(url, e))?;
+        response
+            .body_mut()
+            .read_to_string()
+            .map_err(|e| Self::fail(url, e))
     }
 
     fn fail(url: &str, error: impl std::fmt::Display) -> Error {
@@ -56,5 +92,15 @@ impl Http {
         let response = self.agent.get(url).call().map_err(|e| Self::fail(url, e))?;
         let mut reader = response.into_body().into_reader();
         std::io::copy(&mut reader, out).io_context(format!("downloading {url}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_microsoft_root_parses() {
+        assert!(ureq::tls::Certificate::from_pem(MICROSOFT_ROOT_PEM).is_ok());
     }
 }

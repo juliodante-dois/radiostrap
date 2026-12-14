@@ -5,6 +5,7 @@ pub mod extract;
 pub mod layout;
 pub mod manifest;
 pub mod version;
+pub mod webview;
 
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};

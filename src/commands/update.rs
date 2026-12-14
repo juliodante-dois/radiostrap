@@ -13,6 +13,7 @@ use crate::runner;
 /// Returns an error when the version check or install fails.
 pub fn run(ctx: &Context) -> Result<ExitCode> {
     let runner = runner::select(&ctx.config, &ctx.dirs)?;
+    deploy::webview::ensure_installed(ctx, &*runner)?;
     let latest = version::latest(&ctx.http)?;
     if deploy::installed_version(ctx)?.as_ref() == Some(&latest) {
         log::info!("Studio {latest} is up to date");

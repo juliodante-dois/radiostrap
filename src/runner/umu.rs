@@ -36,6 +36,15 @@ impl Umu {
             ("GAMEID".to_owned(), "umu-roblox-studio".to_owned()),
             ("PROTONPATH".to_owned(), proton),
             ("STORE".to_owned(), "none".to_owned()),
+            (
+                "WINEDLLOVERRIDES".to_owned(),
+                super::DLL_OVERRIDES.to_owned(),
+            ),
+            // Proton ships DXVK, so Edge's ANGLE can use Vulkan.
+            (
+                "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS".to_owned(),
+                "--in-process-gpu --use-angle=vulkan".to_owned(),
+            ),
         ];
         Self {
             bin,

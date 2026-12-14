@@ -32,6 +32,14 @@ impl Wine {
             ),
             ("WINEDEBUG".to_owned(), "-all".to_owned()),
             ("WINEARCH".to_owned(), "win64".to_owned()),
+            (
+                "WINEDLLOVERRIDES".to_owned(),
+                super::DLL_OVERRIDES.to_owned(),
+            ),
+            (
+                "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS".to_owned(),
+                "--in-process-gpu --use-angle=gl".to_owned(),
+            ),
         ];
         Self {
             bin,

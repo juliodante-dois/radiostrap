@@ -34,12 +34,39 @@ pub struct RunnerConfig {
     pub proton_path: Option<PathBuf>,
 }
 
+/// Wine colour theme selection.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeSetting {
+    /// Follow the desktop's light/dark preference.
+    #[default]
+    Auto,
+    /// Always light.
+    Light,
+    /// Always dark.
+    Dark,
+}
+
 /// `[studio]` section.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
 pub struct StudioConfig {
     /// Extra arguments passed to Studio before user arguments.
     pub extra_args: Vec<String>,
+    /// Edge `WebView2` runtime version to install; empty disables `WebView2` installation.
+    pub webview: String,
+    /// Theme applied to the prefix before launching Studio.
+    pub theme: ThemeSetting,
+}
+
+impl Default for StudioConfig {
+    fn default() -> Self {
+        Self {
+            extra_args: Vec::new(),
+            webview: crate::deploy::webview::DEFAULT_VERSION.to_owned(),
+            theme: ThemeSetting::Auto,
+        }
+    }
 }
 
 /// Whole configuration file.
@@ -105,5 +132,6 @@ mod tests {
     fn missing_file_is_default() {
         let cfg = Config::load(Path::new("/nonexistent/radiostrap.toml")).unwrap();
         assert_eq!(cfg.runner.kind, RunnerKind::Auto);
+        assert_eq!(cfg.studio.webview, crate::deploy::webview::DEFAULT_VERSION);
     }
 }
