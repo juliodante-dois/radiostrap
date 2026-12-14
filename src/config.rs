@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, IoContext, Result};
+use crate::fflags::FlagValue;
+use crate::render::Renderer;
 
 /// Which compatibility runner to use.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +59,10 @@ pub struct StudioConfig {
     pub webview: String,
     /// Theme applied to the prefix before launching Studio.
     pub theme: ThemeSetting,
+    /// Graphics backend: `vulkan` (default), `dxvk` or `opengl`.
+    pub renderer: Renderer,
+    /// Extra `FFlags` written to `ClientAppSettings.json` (`[studio.fflags]`).
+    pub fflags: BTreeMap<String, FlagValue>,
 }
 
 impl Default for StudioConfig {
@@ -65,6 +71,8 @@ impl Default for StudioConfig {
             extra_args: Vec::new(),
             webview: crate::deploy::webview::DEFAULT_VERSION.to_owned(),
             theme: ThemeSetting::Auto,
+            renderer: Renderer::default(),
+            fflags: BTreeMap::new(),
         }
     }
 }
@@ -126,6 +134,27 @@ mod tests {
         assert_eq!(cfg.runner.kind, RunnerKind::Umu);
         assert_eq!(cfg.studio.extra_args, ["-x"]);
         assert_eq!(cfg.env.get("A").map(String::as_str), Some("b"));
+    }
+
+    #[test]
+    fn parses_renderer_and_fflags() {
+        let cfg = Config::parse(
+            "[studio]\nrenderer = \"opengl\"\n[studio.fflags]\nFFlagA = true\nDFIntB = 7\nFStringC = \"x\"\n",
+            Path::new("c.toml"),
+        )
+        .unwrap();
+        assert_eq!(cfg.studio.renderer, Renderer::OpenGl);
+        assert_eq!(
+            cfg.studio.fflags.get("FFlagA"),
+            Some(&FlagValue::Bool(true))
+        );
+        assert_eq!(cfg.studio.fflags.get("DFIntB"), Some(&FlagValue::Int(7)));
+        assert_eq!(
+            cfg.studio.fflags.get("FStringC"),
+            Some(&FlagValue::Text("x".into()))
+        );
+        assert!(Config::parse("[studio]\nrenderer = \"d3d9\"\n", Path::new("c.toml")).is_err());
+        assert_eq!(Config::default().studio.renderer, Renderer::Vulkan);
     }
 
     #[test]

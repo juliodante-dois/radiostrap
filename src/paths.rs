@@ -82,6 +82,12 @@ impl Dirs {
         self.data.join("downloads")
     }
 
+    /// Cache directory (DXVK state cache).
+    #[must_use]
+    pub fn cache(&self) -> PathBuf {
+        self.data.join("cache")
+    }
+
     /// Log directory path.
     #[must_use]
     pub fn logs(&self) -> PathBuf {

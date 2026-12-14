@@ -40,11 +40,6 @@ impl Umu {
                 "WINEDLLOVERRIDES".to_owned(),
                 super::DLL_OVERRIDES.to_owned(),
             ),
-            // Proton ships DXVK, so Edge's ANGLE can use Vulkan.
-            (
-                "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS".to_owned(),
-                "--in-process-gpu --use-angle=vulkan".to_owned(),
-            ),
         ];
         Self {
             bin,

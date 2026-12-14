@@ -81,6 +81,9 @@ pub fn select_with(
     lookup: impl Fn(&str) -> Option<PathBuf>,
 ) -> Result<Box<dyn Runner>> {
     let runner = &config.runner;
+    // Renderer env first, user `[env]` on top.
+    let mut env = config.studio.renderer.env(&dirs.cache());
+    env.extend(config.env.clone());
     let umu = || runner.umu_bin.clone().or_else(|| lookup("umu-run"));
     let wine = || runner.wine_bin.clone().or_else(|| lookup("wine"));
     let make_umu = |bin| -> Box<dyn Runner> {
@@ -88,16 +91,11 @@ pub fn select_with(
             bin,
             dirs.prefix(),
             runner.proton_path.clone(),
-            config.env.clone(),
+            env.clone(),
         ))
     };
     let make_wine = |bin| -> Box<dyn Runner> {
-        Box::new(Wine::new(
-            bin,
-            dirs.prefix(),
-            user.to_owned(),
-            config.env.clone(),
-        ))
+        Box::new(Wine::new(bin, dirs.prefix(), user.to_owned(), env.clone()))
     };
     let missing = |what: &str| {
         Error::Runner(format!(
