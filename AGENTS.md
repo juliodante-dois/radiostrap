@@ -1,0 +1,65 @@
+# AGENTS.md
+
+## Project
+Radiostrap is a Rust launcher/wrapper that installs, updates and runs **Roblox Studio only** on **Linux** through Wine or Proton (umu-launcher). First-class AI support: it exposes Studio's official MCP stdio server to host-side AI clients. Out of scope: Roblox player client, rewriting Studio, DXVK/Wine download management, FFlag editor, overlays.
+
+## Commands
+```sh
+export PATH=$HOME/.cargo/bin:$PATH
+cargo build
+cargo test
+cargo clippy --all-targets -- -D warnings
+cargo fmt --check
+```
+
+## Layout
+- `src/main.rs` — parse args, call `cli::run`, map `Result` to exit code (0 ok, 1 runtime, 2 usage).
+- `src/cli.rs` — `lexopt` parsing into `Command`, dispatch.
+- `src/commands/<name>.rs` — one subcommand each, taking `&Context`: `install update run url mcp register doctor kill config wine`.
+- `src/context.rs` — `Context { dirs, config, http }`.
+- `src/error.rs` — `Error` (`thiserror`), `Result`, `IoContext`.
+- `src/paths.rs` — `Dirs` (XDG), `find_in_path`.
+- `src/config.rs` — `config.toml` (`[runner]`, `[studio]`, `[env]`, `deny_unknown_fields`).
+- `src/log.rs` — tiny `log` backend: stderr (optional) + `logs/radiostrap.log`; `RADIOSTRAP_LOG=error|warn|info|debug`.
+- `src/http.rs` — blocking `ureq` wrapper (30s connect, 300s per request).
+- `src/runner/` — `Runner` trait, `Wine`, `Umu`, `select`. The only seam to Wine/Proton; keep Wine specifics here.
+- `src/deploy/` — `version` (latest lookup), `manifest` (parse), `layout` (package→dir map), `download` (md5, cache), `extract` (zip-slip guard), `mod` (install).
+- `src/studio.rs` — launch `RobloxStudioBeta.exe` through the runner.
+- `src/desktop.rs` — `.desktop` entry rendering and `xdg-mime` registration.
+
+Data: prefix `~/.local/share/radiostrap/prefix`, `current-version`, `downloads/`; logs `~/.local/state/radiostrap/logs`; config `~/.config/radiostrap/config.toml`. Studio is installed in the prefix at `%LOCALAPPDATA%\Roblox\Versions\<version>\` (Windows layout).
+
+## Code rules
+- No `unwrap`, `expect`, `panic!`, `todo!`, slice indexing in non-test code (enforced by clippy deny). Use `?`, `ok_or_else`, `get`, `let ... else`.
+- No `unsafe`. No Tokio/async. Blocking I/O, threads only if measured need.
+- New dependency requires: no existing crate/std equivalent, small transitive tree (`cargo tree`), justified in the commit message.
+- Functions ≤ ~40 lines, one job; modules have a `//!` doc line; public items documented; names are full words.
+- Errors carry context (path/URL/command); user-facing messages say what to do next.
+- Never write to stdout except `doctor`, `config show|path`, `mcp --print-config`; everything else uses `log`.
+- Pure logic (manifest parse, desktop entry, command construction) separated from I/O so it is unit-testable; no tests that hit the network or need Wine (put those behind `#[ignore]`).
+- Never touch user dirs in tests; use `Dirs::under(tempdir)`.
+- Unverified external facts must be marked `unverified` in code comments until checked.
+
+## Dependencies policy
+Current set: `lexopt`, `serde`, `toml`, `serde_json`, `ureq` (rustls), `zip` (deflate only), `md-5`, `thiserror`, `log`; dev: `tempfile`. Own logger instead of `env_logger`. `native-tls` is not allowed.
+
+## Roblox CDN facts
+Verified against version `0.750.0.7502041`:
+- Latest version: `GET https://clientsettingscdn.roblox.com/v2/client-version/WindowsStudio64` → JSON `{"version","clientVersionUpload":"version-<hex>","bootstrapperVersion"}`.
+- Manifest: `GET https://setup.rbxcdn.com/<version>-rbxPkgManifest.txt`: `v0`, then 4-line groups (name, md5, packed size, unpacked size). 34 packages.
+- Package: `https://setup.rbxcdn.com/<version>-<name>` (zip, md5 from manifest).
+- Package→directory map is not published as an API. It is a JSON object in the `.rdata` section of `https://setup.rbxcdn.com/<version>-RobloxStudioInstaller.exe` (null-delimited `{"X.zip":"dir\\",...}`); Vinegar's `rbxbin` extracts it the same way. Encoded in `deploy/layout.rs` (`PACKAGE_DIRS`). Re-extract if Roblox adds packages (unknown packages are skipped with a warning).
+- `AppSettings.xml` (`ContentFolder=content`, `BaseUrl=http://www.roblox.com`) is what Vinegar's `rbxbin` writes next to the exe; same content written here.
+- Verified: a fresh install (Wine 11, plain `wine` runner) puts `StudioMCP.exe` in the version dir; `mcp.bat` is not present until Studio creates it (`unverified` whether Studio does so under Wine).
+
+## MCP notes
+- `radiostrap mcp` runs `cmd /c %LOCALAPPDATA%\Roblox\mcp.bat` in the Studio prefix with stdin/stdout/stderr inherited unmodified. stdout is protocol-owned: nothing else may write to it, and `WINEDEBUG=-all` is forced for this command. Logging goes to file only.
+- If `mcp.bat` is absent, falls back to `StudioMCP.exe` in the current version dir (verified: it answers the MCP `initialize` handshake over stdio under Wine with clean stdout; tool calls need Studio running with MCP enabled, else its WebSocket to Studio is refused); otherwise errors with how to enable it in Studio (Assistant → ⋯ → Manage MCP Servers).
+- `radiostrap mcp --print-config` prints the client JSON snippet (`mcpServers.Roblox_Studio` → this binary with `["mcp"]`).
+- Bridge and Studio share one prefix so localhost IPC works.
+
+## Testing
+Unit tests live beside the code. They must not use the network, Wine, or real user directories. Manual end-to-end: `radiostrap install`, `radiostrap run`, enable MCP in Studio, then `printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}\n' | radiostrap mcp | jq .`.
+
+## Commit style
+Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`), imperative subject ≤ 72 chars; new dependencies justified in the body.
