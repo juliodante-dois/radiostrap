@@ -24,6 +24,8 @@ cargo fmt --check
 - `src/http.rs` — blocking `ureq` wrapper (30s connect, 300s per request).
 - `src/runner/` — `Runner` trait, `Wine`, `Umu`, `select`. The only seam to Wine/Proton; keep Wine specifics here.
 - `src/deploy/` — `version` (latest lookup), `manifest` (parse), `layout` (package→dir map), `download` (md5, cache), `extract` (zip-slip guard), `mod` (install).
+- `src/deploy/webview.rs` — Edge `WebView2` runtime install (Microsoft update API, pinned version, SHA-256 check); Studio's login/Assistant UI need it.
+- `src/theme.rs` — write a `.reg` that makes Wine follow the desktop's light/dark preference (XDG portal via `gdbus`, then `gsettings`); applied by `run`.
 - `src/studio.rs` — launch `RobloxStudioBeta.exe` through the runner.
 - `src/desktop.rs` — `.desktop` entry rendering and `xdg-mime` registration.
 
@@ -41,7 +43,7 @@ Data: prefix `~/.local/share/radiostrap/prefix`, `current-version`, `downloads/`
 - Unverified external facts must be marked `unverified` in code comments until checked.
 
 ## Dependencies policy
-Current set: `lexopt`, `serde`, `toml`, `serde_json`, `ureq` (rustls), `zip` (deflate only), `md-5`, `thiserror`, `log`; dev: `tempfile`. Own logger instead of `env_logger`. `native-tls` is not allowed.
+Current set: `lexopt`, `serde`, `toml`, `serde_json`, `ureq` (rustls), `zip` (deflate only), `md-5`, `sha2`, `thiserror`, `log`; dev: `tempfile`. Own logger instead of `env_logger`. `native-tls` is not allowed.
 
 ## Roblox CDN facts
 Verified against version `0.750.0.7502041`:
@@ -52,6 +54,9 @@ Verified against version `0.750.0.7502041`:
 - `AppSettings.xml` (`ContentFolder=content`, `BaseUrl=http://www.roblox.com`) is what Vinegar's `rbxbin` writes next to the exe; same content written here.
 - Verified: a fresh install (Wine 11, plain `wine` runner) puts `StudioMCP.exe` in the version dir; `mcp.bat` is not present until Studio creates it (`unverified` whether Studio does so under Wine).
 
+## WebView2 facts
+Verified: `POST https://msedge.api.cdp.microsoft.com/api/v1.1/contents/Browser/namespaces/Default/names/msedge-stable-win-x64/versions/<ver>/files?action=GenerateDownloadInfo` returns JSON with `Url`, `FileId`, `Hashes.Sha256` (base64). The full runtime is the entry with `FileId == MicrosoftEdge_X64_<ver>.exe`. TLS needs the Microsoft Root CA 2011 (`src/deploy/microsoft_root.pem`, trusted only by `Http::microsoft()`). Downloads are plain HTTP; the SHA-256 check is mandatory. Installer args: `--msedgewebview --do-not-launch-msedge --system-level`; plain Wine also needs `HKCU\Software\Wine\AppDefaults\msedgewebview2.exe Version=win7`. Pinned `144.0.3719.92` (Vinegar's pin); `studio.webview = ""` disables. `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` is `--in-process-gpu --use-angle=gl` (wine) or `...=vulkan` (umu). Login handoff: `radiostrap install` registers the `roblox-studio(-auth)` handlers; another launcher (e.g. Vinegar) may steal them, fix with `radiostrap register`.
+
 ## MCP notes
 - `radiostrap mcp` runs `cmd /c %LOCALAPPDATA%\Roblox\mcp.bat` in the Studio prefix with stdin/stdout/stderr inherited unmodified. stdout is protocol-owned: nothing else may write to it, and `WINEDEBUG=-all` is forced for this command. Logging goes to file only.
 - If `mcp.bat` is absent, falls back to `StudioMCP.exe` in the current version dir (verified: it answers the MCP `initialize` handshake over stdio under Wine with clean stdout; tool calls need Studio running with MCP enabled, else its WebSocket to Studio is refused); otherwise errors with how to enable it in Studio (Assistant → ⋯ → Manage MCP Servers).
@@ -59,7 +64,7 @@ Verified against version `0.750.0.7502041`:
 - Bridge and Studio share one prefix so localhost IPC works.
 
 ## Testing
-Unit tests live beside the code. They must not use the network, Wine, or real user directories. Manual end-to-end: `radiostrap install`, `radiostrap run`, enable MCP in Studio, then `printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}\n' | radiostrap mcp | jq .`.
+Unit tests live beside the code. Do not run a real install under `/tmp` (tmpfs is too small for Studio + `WebView2`); use a disk-backed `XDG_*` root and a fake `xdg-mime` on `PATH` so the real URL handler is not changed. They must not use the network, Wine, or real user directories. Manual end-to-end: `radiostrap install`, `radiostrap run`, enable MCP in Studio, then `printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}\n' | radiostrap mcp | jq .`.
 
 ## Commit style
 Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`), imperative subject ≤ 72 chars; new dependencies justified in the body.
