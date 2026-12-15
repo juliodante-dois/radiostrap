@@ -1,6 +1,6 @@
 [package]
 name = "radiostrap"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Install, update and run Roblox Studio on Linux with AI (MCP) support"
 license = "GPL-3.0-or-later"
