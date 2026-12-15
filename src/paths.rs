@@ -98,12 +98,20 @@ impl Dirs {
         self.data.join("studio-mcp")
     }
 
-    /// `wine` of the active radiowine build (`$XDG_DATA_HOME/radiowine/current/bin/wine`).
+    /// `wine` of the active radiowine build: the per-user install
+    /// (`$XDG_DATA_HOME/radiowine/current/bin/wine`), else the system install
+    /// (`/opt/radiowine/current/bin/wine`) when that exists.
     #[must_use]
     pub fn radiowine_wine(&self) -> PathBuf {
-        self.data
+        let user = self
+            .data
             .with_file_name("radiowine")
-            .join("current/bin/wine")
+            .join("current/bin/wine");
+        let system = PathBuf::from("/opt/radiowine/current/bin/wine");
+        if !user.is_file() && system.is_file() {
+            return system;
+        }
+        user
     }
 
     /// Log directory path.

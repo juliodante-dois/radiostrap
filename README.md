@@ -93,7 +93,7 @@ DFIntTaskSchedulerTargetFps = 144
 
 ## Better Wine: radiowine
 
-Stock Wine shows its own file pickers and drags dock panels badly. The sibling `radiowine` project builds a patched Wine with portal file dialogs and a dock-drag fix. When built (`~/.local/share/radiowine/current/bin/wine`), `runner.kind = "auto"` uses it. Without it, try `studio.virtual_desktop`. Proton keeps the stock dialogs.
+Stock Wine shows its own file pickers and drags dock panels badly. The sibling `radiowine` project builds a patched Wine with portal file dialogs and a dock-drag fix. Install it from its releases (`install.sh`, per user or `--system`) or build it. `runner.kind = "auto"` uses `~/.local/share/radiowine/current/bin/wine`, else `/opt/radiowine/current/bin/wine`. Without it, try `studio.virtual_desktop`. Proton keeps the stock dialogs.
 
 ## Files
 
