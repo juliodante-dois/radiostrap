@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::process::ExitCode;
 
-use super::exit_code;
+use super::{exit_code, mcp};
 use crate::banner::{self, BannerInfo};
 use crate::context::Context;
 use crate::error::{Error, Result};
@@ -14,12 +14,23 @@ use crate::{deploy, fflags, runner, studio, theme};
 fn banner_info(ctx: &Context, runner: &dyn Runner) -> Result<BannerInfo> {
     let studio = &ctx.config.studio;
     let effective = fflags::merge(studio.renderer, &studio.fflags);
+    let mcp_wrapper = match mcp::ensure_wrapper(ctx) {
+        Ok(path) => Some(path),
+        Err(error) => {
+            log::warn!("could not create the MCP wrapper: {error}");
+            None
+        }
+    };
     Ok(BannerInfo {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         runner: runner.kind().to_owned(),
         runner_binary: runner.binary().to_path_buf(),
         studio_version: deploy::installed_version(ctx)?.map(|v| v.to_string()),
         renderer: studio.renderer.to_string(),
+        display: studio.display.to_string(),
+        virtual_desktop: studio.virtual_desktop.clone(),
+        mcp_wrapper,
+        mcp_ready: mcp::server_args(ctx, runner).is_ok(),
         theme: format!("{:?}", studio.theme).to_lowercase(),
         webview: studio.webview.clone(),
         flags: effective.flags,

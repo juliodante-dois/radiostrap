@@ -88,6 +88,12 @@ impl Dirs {
         self.data.join("cache")
     }
 
+    /// Generated shell wrapper that AI clients run as the MCP server command.
+    #[must_use]
+    pub fn mcp_wrapper(&self) -> PathBuf {
+        self.data.join("studio-mcp")
+    }
+
     /// Log directory path.
     #[must_use]
     pub fn logs(&self) -> PathBuf {

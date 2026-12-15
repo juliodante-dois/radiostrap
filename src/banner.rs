@@ -26,6 +26,14 @@ pub struct BannerInfo {
     pub studio_version: Option<String>,
     /// Chosen renderer.
     pub renderer: String,
+    /// Display backend (`xwayland` / `wayland` / `x11`).
+    pub display: String,
+    /// Virtual desktop size, empty when off.
+    pub virtual_desktop: String,
+    /// MCP wrapper script path, when it could be created.
+    pub mcp_wrapper: Option<PathBuf>,
+    /// Whether Studio's MCP server binary was found in the prefix.
+    pub mcp_ready: bool,
     /// Wine theme setting.
     pub theme: String,
     /// `WebView2` runtime version (empty = disabled).
@@ -67,6 +75,10 @@ pub fn render(info: &BannerInfo) -> String {
             .unwrap_or_else(|| "not installed".to_owned()),
     );
     line("renderer", info.renderer.clone());
+    line("display", info.display.clone());
+    if !info.virtual_desktop.is_empty() {
+        line("desktop", format!("virtual {}", info.virtual_desktop));
+    }
     line("theme", info.theme.clone());
     line(
         "webview2",
@@ -83,6 +95,12 @@ pub fn render(info: &BannerInfo) -> String {
     if !info.extra_args.is_empty() {
         line("args", info.extra_args.join(" "));
     }
+    let mcp = match (&info.mcp_wrapper, info.mcp_ready) {
+        (Some(path), true) => format!("{}  (ready)", path.display()),
+        (Some(path), false) => format!("{}  (Studio MCP server not found)", path.display()),
+        (None, _) => "unavailable".to_owned(),
+    };
+    line("mcp", mcp);
     line("fflags", format!("{} active", info.flags.len()));
     for (name, value) in &info.flags {
         let note = if info.overridden_flags.contains(name) {
@@ -91,6 +109,12 @@ pub fn render(info: &BannerInfo) -> String {
             ""
         };
         let _ = writeln!(out, "    {name} = {value}{note}");
+    }
+    if info.mcp_wrapper.is_some() {
+        let _ = writeln!(
+            out,
+            "\n  AI clients: use that path as a stdio MCP server command; enable it in Studio under\n  Assistant > Manage MCP Servers. `radiostrap mcp --print-config` prints the JSON."
+        );
     }
     if let Some(path) = &info.session_log {
         let _ = writeln!(out, "  {:<10} {}", "log", path.display());
@@ -111,6 +135,10 @@ mod tests {
             runner_binary: "/usr/bin/umu-run".into(),
             studio_version: Some("version-abc".into()),
             renderer: "vulkan".into(),
+            display: "xwayland".into(),
+            virtual_desktop: "1920x1080".into(),
+            mcp_wrapper: Some("/d/studio-mcp".into()),
+            mcp_ready: true,
             theme: "auto".into(),
             webview: String::new(),
             flags: BTreeMap::from([("DFIntX".to_owned(), FlagValue::Int(5))]),
@@ -128,6 +156,9 @@ mod tests {
             "DFIntX = 5",
             "env        FOO",
             "/l/session.log",
+            "display    xwayland",
+            "desktop    virtual 1920x1080",
+            "/d/studio-mcp  (ready)",
         ] {
             assert!(text.contains(needle), "missing {needle:?} in\n{text}");
         }
