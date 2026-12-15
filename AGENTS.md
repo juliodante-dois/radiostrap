@@ -22,6 +22,7 @@ cargo fmt --check
 - `src/config.rs` — `config.toml` (`[runner]`, `[studio]`, `[env]`, `deny_unknown_fields`).
 - `src/log.rs` — tiny `log` backend: stderr (optional) + one file per process, `logs/session-<UTC stamp>-<pid>-<command>.log` (`latest.log` symlink, newest 20 kept); `RADIOSTRAP_LOG=error|warn|info|debug`. Never log command-line URIs (auth tokens).
 - `src/render.rs` — `Renderer` (`vulkan` default, `dxvk`, `opengl`): Roblox `FFlagDebugGraphics*` flags and Wine/`WebView2` env per backend; merged under user `[env]` in `runner::select`.
+- `src/display.rs` — `DisplayBackend` (`xwayland` default, `wayland`, `x11`): env/unset per backend (`DISPLAY` removed for `wayland`, `WAYLAND_DISPLAY` for `x11`, `PROTON_ENABLE_WAYLAND` for umu) and a preflight check before launch. Unverified: that the Wayland driver fixes dialog corners.
 - `src/fflags.rs` — `FlagValue`, merge of `[studio.fflags]` with renderer flags (renderer wins, conflict warned), writes `ClientSettings/ClientAppSettings.json` before each launch.
 - `src/banner.rs` — ASCII art + effective config, printed to stderr by `run`.
 - `src/http.rs` — blocking `ureq` wrapper (30s connect, 300s per request).
@@ -56,6 +57,8 @@ kind = "auto"
 [studio]
 renderer = "vulkan" # "vulkan" | "dxvk" | "opengl"
 theme = "auto"      # "auto" | "light" | "dark"
+display = "xwayland" # "xwayland" | "wayland" (native Wine driver) | "x11" (Xorg)
+virtual_desktop = ""  # e.g. "1920x1080": run Studio in a Wine virtual desktop
 webview = "144.0.3719.92"   # "" disables WebView2 install
 extra_args = []
 [studio.fflags]     # bool, integer or string; renderer FFlags override conflicting entries
@@ -65,6 +68,9 @@ DFIntTaskSchedulerTargetFps = 144
 `dxvk` selects the D3D11 backend; Proton (`umu`) bundles DXVK, plain Wine needs DXVK installed in the prefix by the user (not managed here).
 
 Release profile: `opt-level = 2`, fat LTO, `codegen-units = 1`, `panic = "abort"`, `strip = true`.
+
+## Known limits (stock Wine/Proton)
+- Dock panels drag badly because winex11 hands drags of owned windows to the window manager (`_NET_WM_MOVERESIZE`), so Studio never sees the position updates it needs to show dock guides. TuxBlox fixes it with a patched Wine (`winex11.drv/window.c`, `X11DRV_SysCommand`: owned windows keep win32u's own move loop). Radiostrap cannot patch Wine; `studio.virtual_desktop` or a patched `runner.wine_bin` are the options.
 
 ## Dependencies policy
 Current set: `lexopt`, `serde`, `toml`, `serde_json`, `ureq` (rustls), `zip` (deflate only), `md-5`, `sha2`, `thiserror`, `log`; dev: `tempfile`. Own logger instead of `env_logger`. `native-tls` is not allowed.
@@ -85,6 +91,8 @@ Verified: `POST https://msedge.api.cdp.microsoft.com/api/v1.1/contents/Browser/n
 - `radiostrap mcp` runs `cmd /c %LOCALAPPDATA%\Roblox\mcp.bat` in the Studio prefix with stdin/stdout/stderr inherited unmodified. stdout is protocol-owned: nothing else may write to it, and `WINEDEBUG=-all` is forced for this command. Logging goes to file only.
 - If `mcp.bat` is absent, falls back to `StudioMCP.exe` in the current version dir (verified: it answers the MCP `initialize` handshake over stdio under Wine with clean stdout; tool calls need Studio running with MCP enabled, else its WebSocket to Studio is refused); otherwise errors with how to enable it in Studio (Assistant → ⋯ → Manage MCP Servers).
 - `radiostrap mcp --print-config` prints the client JSON snippet (`mcpServers.Roblox_Studio` → this binary with `["mcp"]`).
+- `radiostrap run` writes `<data>/studio-mcp`, a `#!/bin/sh` wrapper that execs `radiostrap mcp "$@"`, and prints its path in the banner: one path an AI client can use as its server command. Studio itself must still have MCP enabled (Assistant → Manage MCP Servers); radiostrap does not toggle it.
+- Under umu the bridge sets `PROTON_VERB=runinprefix` and `PROTON_LOG=0`: plain `run` waits for the whole prefix to empty and hangs the client while Studio is open (same finding as TuxBlox's `mcp.sh`; `unverified` with umu-run here).
 - Bridge and Studio share one prefix so localhost IPC works.
 
 ## Testing
