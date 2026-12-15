@@ -25,7 +25,7 @@ pub enum RunnerKind {
 
 /// `[runner]` section.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, default)]
 pub struct RunnerConfig {
     /// Runner selection.
     pub kind: RunnerKind,
@@ -96,7 +96,36 @@ pub struct Config {
     pub env: BTreeMap<String, String>,
 }
 
+/// Commented example file written on first run.
+pub const TEMPLATE: &str = include_str!("config_template.toml");
+
 impl Config {
+    /// Write [`TEMPLATE`] to `path` unless something already exists there.
+    ///
+    /// Returns whether a file was created. An existing file is never touched.
+    ///
+    /// # Errors
+    /// Returns an error when the directory or file cannot be created.
+    pub fn ensure_file(path: &Path) -> Result<bool> {
+        use std::io::Write;
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).io_context(format!("creating {}", parent.display()))?;
+        }
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+        {
+            Ok(mut file) => {
+                file.write_all(TEMPLATE.as_bytes())
+                    .io_context(format!("writing {}", path.display()))?;
+                Ok(true)
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+            Err(error) => Err(error).io_context(format!("creating {}", path.display())),
+        }
+    }
+
     /// Parse config text; `path` is used in error messages.
     ///
     /// # Errors
@@ -124,6 +153,34 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn template_parses_to_defaults_and_examples_are_valid() {
+        let cfg = Config::parse(TEMPLATE, Path::new("t.toml")).unwrap();
+        assert_eq!(cfg.studio.renderer, Renderer::Vulkan);
+        // Every example line must be valid once uncommented.
+        let uncommented: String = TEMPLATE
+            .lines()
+            .map(|l| l.strip_prefix("# ").unwrap_or(l))
+            .filter(|l| {
+                l.starts_with('[')
+                    || l.split_once(" = ")
+                        .is_some_and(|(key, _)| !key.contains(' '))
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        Config::parse(&uncommented, Path::new("t.toml")).unwrap();
+    }
+
+    #[test]
+    fn ensure_file_creates_once_and_keeps_edits() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sub/config.toml");
+        assert!(Config::ensure_file(&path).unwrap());
+        std::fs::write(&path, "[studio]\n").unwrap();
+        assert!(!Config::ensure_file(&path).unwrap());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "[studio]\n");
+    }
 
     #[test]
     fn unknown_key_is_config_error() {

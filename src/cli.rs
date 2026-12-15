@@ -206,6 +206,14 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> Result<ExitCode> {
         !matches!(command, Command::Mcp { .. }),
         command.name(),
     );
+    match Config::ensure_file(&ctx.dirs.config_file()) {
+        Ok(true) => log::info!(
+            "created example config {}",
+            ctx.dirs.config_file().display()
+        ),
+        Ok(false) => {}
+        Err(error) => log::warn!("could not create the example config: {error}"),
+    }
     dispatch(&ctx, command)
 }
 

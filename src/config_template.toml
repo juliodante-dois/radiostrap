@@ -1,0 +1,40 @@
+# Radiostrap configuration. Created on first run; every line below is a commented example.
+# Uncomment and edit what you want to change. Unknown keys are rejected on purpose.
+# See the effective result with `radiostrap config show`; `radiostrap run` prints a summary.
+
+[runner]
+# "auto" picks umu-run when available, else wine.  Values: "auto" | "wine" | "umu"
+# kind = "auto"
+# wine_bin = "/usr/bin/wine"
+# umu_bin = "/usr/bin/umu-run"
+# proton_path = "/home/you/.local/share/Steam/compatibilitytools.d/GE-Proton"
+
+[studio]
+# Graphics backend.  Values: "vulkan" (default) | "dxvk" | "opengl"
+# renderer = "vulkan"
+
+# How Wine reaches the desktop.  Values: "xwayland" (default) | "wayland" | "x11" (Xorg)
+# display = "xwayland"
+
+# Run Studio inside a Wine virtual desktop (can help docking panels). Empty = off.
+# virtual_desktop = "1920x1080"
+
+# Wine colour theme.  Values: "auto" (follow the desktop) | "light" | "dark"
+# theme = "auto"
+
+# Edge WebView2 runtime version (needed for login). "" disables the install.
+# webview = "144.0.3719.92"
+
+# Extra arguments passed to Studio.
+# extra_args = []
+
+# Roblox FFlags, written to ClientSettings/ClientAppSettings.json before each launch.
+# Values may be booleans, integers or strings. Flags the renderer needs win over these.
+# [studio.fflags]
+# DFIntTaskSchedulerTargetFps = 144
+# FFlagHandleAltEnterFullscreenManually = false
+
+# Extra environment variables for every Wine/Proton call (applied after the renderer's).
+# [env]
+# DXVK_HUD = "fps"
+# WINEESYNC = "1"
