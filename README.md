@@ -1,10 +1,16 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-lockup-reversed.svg">
+    <img src="assets/logo-lockup.svg" alt="Radiostrap" height="96">
+  </picture>
+</p>
+
 # Radiostrap
 
+Roblox Studio on Linux. Ships a CLI and a GTK4/libadwaita GUI.
 Install, update and run **Roblox Studio** on Linux through Wine or Proton ([umu-launcher](https://github.com/Open-Wine-Components/umu-launcher)). It also exposes Studio's official MCP server to AI clients on the host (Claude Code, Cursor, etc.).
 
-Studio only. No player client, no overlays. Ships a CLI and a GTK4/libadwaita GUI.
-
-## Install
+## Install from Source
 
 ### 1. Dependencies
 
