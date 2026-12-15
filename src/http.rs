@@ -37,6 +37,7 @@ impl Http {
             tls = tls.root_certs(ureq::tls::RootCerts::new_with_certs(&[root]));
         }
         let config = ureq::Agent::config_builder()
+            .https_only(true)
             .tls_config(tls.build())
             .timeout_connect(Some(Duration::from_secs(30)))
             .timeout_global(Some(Duration::from_secs(300)))
@@ -98,6 +99,19 @@ impl Http {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plain_http_is_refused_before_connecting() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        assert!(Http::new().get_text(&url).is_err());
+        let accepted = listener.accept();
+        assert!(
+            matches!(&accepted, Err(e) if e.kind() == std::io::ErrorKind::WouldBlock),
+            "client connected over plain http"
+        );
+    }
 
     #[test]
     fn embedded_microsoft_root_parses() {
