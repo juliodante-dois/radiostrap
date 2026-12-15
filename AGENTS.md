@@ -92,7 +92,7 @@ Verified: `POST https://msedge.api.cdp.microsoft.com/api/v1.1/contents/Browser/n
 - If `mcp.bat` is absent, falls back to `StudioMCP.exe` in the current version dir (verified: it answers the MCP `initialize` handshake over stdio under Wine with clean stdout; tool calls need Studio running with MCP enabled, else its WebSocket to Studio is refused); otherwise errors with how to enable it in Studio (Assistant → ⋯ → Manage MCP Servers).
 - `radiostrap mcp --print-config` prints the client JSON snippet (`mcpServers.Roblox_Studio` → this binary with `["mcp"]`).
 - `radiostrap run` writes `<data>/studio-mcp`, a `#!/bin/sh` wrapper that execs `radiostrap mcp "$@"`, and prints its path in the banner: one path an AI client can use as its server command. Studio itself must still have MCP enabled (Assistant → Manage MCP Servers); radiostrap does not toggle it.
-- Under umu the bridge sets `PROTON_VERB=runinprefix` and `PROTON_LOG=0`: plain `run` waits for the whole prefix to empty and hangs the client while Studio is open (same finding as TuxBlox's `mcp.sh`; `unverified` with umu-run here).
+- Under umu the bridge skips `umu-run` (every verb, `run` and `runinprefix`, drops stdin: server sees EOF, "connection closed: initialize request") and runs Proton's own `files/bin/wine` (`runner.proton_path`, else newest `GE-Proton*` in `~/.local/share/Steam/compatibilitytools.d`) in the same prefix with `LD_LIBRARY_PATH=files/lib:files/lib64`. Verified: `initialize`, `tools/list`, `tools/call` answer over clean stdout while Studio runs. `cmd` is passed as the prefix's real `cmd.exe` path because umu-run rejects a bare `cmd`.
 - Bridge and Studio share one prefix so localhost IPC works.
 
 ## Testing
