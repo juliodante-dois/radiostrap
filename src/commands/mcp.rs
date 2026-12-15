@@ -36,9 +36,13 @@ pub fn print_config() -> Result<ExitCode> {
 /// Returns [`Error::Runner`] when neither `mcp.bat` nor `StudioMCP.exe` exists yet.
 pub fn server_args(ctx: &Context, runner: &dyn Runner) -> Result<Vec<OsString>> {
     if deploy::roblox_dir(runner).join("mcp.bat").is_file() {
-        return Ok(["cmd", "/c", "%LOCALAPPDATA%\\Roblox\\mcp.bat"]
-            .map(OsString::from)
-            .to_vec());
+        // umu-run rejects a bare `cmd` ("Executable not found"): give the real file's path.
+        let cmd = ctx.dirs.prefix().join("drive_c/windows/system32/cmd.exe");
+        return Ok(vec![
+            cmd.into_os_string(),
+            OsString::from("/c"),
+            OsString::from("%LOCALAPPDATA%\\Roblox\\mcp.bat"),
+        ]);
     }
     // unverified fallback: some Studio builds may ship StudioMCP.exe without mcp.bat.
     if let Some(version) = deploy::installed_version(ctx)? {
@@ -59,16 +63,9 @@ pub fn server_args(ctx: &Context, runner: &dyn Runner) -> Result<Vec<OsString>> 
 pub fn run(ctx: &Context) -> Result<ExitCode> {
     let runner = runner::select(&ctx.config, &ctx.dirs)?;
     let args = server_args(ctx, &*runner)?;
-    let mut command = runner.command(&args);
+    let mut command = runner.stdio_command(&args);
     // Wine diagnostics must never reach the protocol stream; not user-overridable.
     command.env("WINEDEBUG", "-all");
-    if runner.kind() == "umu" {
-        // `run` waits for the whole prefix to empty, which never happens while Studio is open and
-        // hangs the AI client; `runinprefix` joins the running prefix and returns with the
-        // server. Proton's own logging would also swallow the protocol stream.
-        command.env("PROTON_VERB", "runinprefix");
-        command.env("PROTON_LOG", "0");
-    }
     let status = command
         .status()
         .io_context(format!("running {}", runner.binary().display()))?;

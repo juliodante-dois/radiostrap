@@ -28,6 +28,12 @@ pub trait Runner {
     fn local_app_data(&self) -> PathBuf;
     /// Build a command running `args` (program and its arguments) in the prefix.
     fn command(&self, args: &[OsString]) -> Command;
+    /// Build a command for a stdio protocol server that must keep stdin/stdout intact.
+    ///
+    /// Defaults to [`Runner::command`]; runners whose launcher breaks stdio override it.
+    fn stdio_command(&self, args: &[OsString]) -> Command {
+        self.command(args)
+    }
     /// Build a command that stops every process in the prefix.
     fn kill_command(&self) -> Command;
 }
