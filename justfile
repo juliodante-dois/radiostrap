@@ -29,6 +29,10 @@ uninstall:
     ./scripts/install.sh --uninstall
 
 # Everything CI-like: format, lint (both feature sets), tests.
+# Dependency policy: advisories, licenses, bans, sources (needs cargo-deny).
+deny:
+    cargo deny check
+
 check:
     cargo fmt --check
     cargo clippy --all-targets -- -D warnings
