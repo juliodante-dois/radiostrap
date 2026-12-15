@@ -1,0 +1,10 @@
+<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <title>Radiostrap</title>
+  <mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256"><circle cx="128" cy="142" r="82" fill="white"/><circle cx="64" cy="70" r="34" fill="white"/><circle cx="192" cy="70" r="34" fill="white"/>
+    <circle cx="64" cy="70" r="15" fill="black"/><circle cx="192" cy="70" r="15" fill="black"/><g transform="translate(128 136) scale(1.0) translate(-128 -128)">
+      <circle cx="96" cy="122" r="24" fill="black"/><circle cx="160" cy="122" r="24" fill="black"/>
+      <rect x="103.5" y="104" width="6" height="36" rx="3" fill="white"/><rect x="146.5" y="104" width="6" height="36" rx="3" fill="white"/>
+      <path d="M72 174L88 198L104 174L120 198L136 174L152 198L168 174L184 198" stroke="black" stroke-width="8" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+    </g></mask>
+  <g mask="url(#m)"><rect width="256" height="256" fill="#FF2C55"/><path d="M0 256L256 108V256Z" fill="#582C4D"/><path d="M0 256L256 187V256Z" fill="#BFB5AF"/></g>
+</svg>
