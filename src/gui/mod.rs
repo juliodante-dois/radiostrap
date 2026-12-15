@@ -35,8 +35,11 @@ impl Shared {
 /// # Errors
 /// Never fails today; the `Result` keeps the command signature uniform.
 pub fn run(ctx: &Context) -> Result<ExitCode> {
+    if let Err(error) = crate::desktop::install_icon(&ctx.dirs) {
+        log::warn!("could not install the app icon: {error}");
+    }
     let app = adw::Application::builder()
-        .application_id("org.kaiserlabs.Radiostrap")
+        .application_id(crate::desktop::ICON_NAME)
         .build();
     let dirs = ctx.dirs.clone();
     let config = ctx.config.clone();
@@ -106,6 +109,7 @@ fn build_window(app: &adw::Application, ctx: Context) {
     adw::ApplicationWindow::builder()
         .application(app)
         .title("Radiostrap")
+        .icon_name(crate::desktop::ICON_NAME)
         .default_width(760)
         .default_height(580)
         .content(&view)

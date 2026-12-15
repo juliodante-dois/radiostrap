@@ -16,6 +16,8 @@ pub struct Dirs {
     pub state: PathBuf,
     /// Desktop entries directory (`$XDG_DATA_HOME/applications`).
     pub applications: PathBuf,
+    /// Scalable app icons directory (`$XDG_DATA_HOME/icons/hicolor/scalable/apps`).
+    pub icons: PathBuf,
 }
 
 impl Dirs {
@@ -50,6 +52,7 @@ impl Dirs {
             data: data_home.join("radiostrap"),
             state: base("XDG_STATE_HOME", ".local/state")?.join("radiostrap"),
             applications: data_home.join("applications"),
+            icons: data_home.join("icons/hicolor/scalable/apps"),
         })
     }
 
@@ -61,6 +64,7 @@ impl Dirs {
             data: root.join("data"),
             state: root.join("state"),
             applications: root.join("applications"),
+            icons: root.join("icons"),
         }
     }
 
