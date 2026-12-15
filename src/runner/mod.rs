@@ -73,6 +73,22 @@ fn user_name() -> String {
         .unwrap_or_else(|| "user".to_owned())
 }
 
+/// First line of radiowine's `share/radiowine/build-info` next to `binary`, when it is a radiowine
+/// build.
+#[must_use]
+pub fn radiowine_info(binary: &Path) -> Option<String> {
+    let info = binary
+        .parent()?
+        .parent()?
+        .join("share/radiowine/build-info");
+    let text = std::fs::read_to_string(info).ok()?;
+    text.lines()
+        .next()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+}
+
 /// Choose a runner according to `config`.
 ///
 /// # Errors
@@ -97,7 +113,14 @@ pub fn select_with(
     let mut env = config.studio.renderer.env(&dirs.cache());
     env.extend(config.env.clone());
     let umu = || runner.umu_bin.clone().or_else(|| lookup("umu-run"));
-    let wine = || runner.wine_bin.clone().or_else(|| lookup("wine"));
+    let radiowine = || Some(dirs.radiowine_wine()).filter(|path| path.is_file());
+    let wine = || {
+        runner
+            .wine_bin
+            .clone()
+            .or_else(radiowine)
+            .or_else(|| lookup("wine"))
+    };
     let make_umu = |bin| -> Box<dyn Runner> {
         Box::new(Umu::new(
             bin,
@@ -124,8 +147,9 @@ pub fn select_with(
     match runner.kind {
         RunnerKind::Umu => umu().map(make_umu).ok_or_else(|| missing("umu")),
         RunnerKind::Wine => wine().map(make_wine).ok_or_else(|| missing("wine")),
-        RunnerKind::Auto => umu()
-            .map(make_umu)
+        RunnerKind::Auto => radiowine()
+            .map(make_wine)
+            .or_else(|| umu().map(make_umu))
             .or_else(|| wine().map(make_wine))
             .ok_or_else(|| Error::Runner("no wine or umu-run found; install one".to_owned())),
     }
@@ -152,5 +176,31 @@ mod tests {
         let wine = select_with(&cfg, &dirs, "u", lookup_only(&["wine"])).unwrap();
         assert_eq!(wine.kind(), "wine");
         assert!(select_with(&cfg, &dirs, "u", lookup_only(&[])).is_err());
+    }
+
+    #[test]
+    fn auto_prefers_installed_radiowine() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dirs = Dirs::under(tmp.path());
+        let wine = dirs.radiowine_wine();
+        std::fs::create_dir_all(wine.parent().unwrap()).unwrap();
+        std::fs::write(&wine, "").unwrap();
+        let cfg = Config::default();
+        let picked = select_with(&cfg, &dirs, "u", lookup_only(&["umu-run", "wine"])).unwrap();
+        assert_eq!(picked.kind(), "wine");
+        assert_eq!(picked.binary(), wine);
+        assert_eq!(radiowine_info(&wine), None);
+        let info = wine
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join("share/radiowine");
+        std::fs::create_dir_all(&info).unwrap();
+        std::fs::write(info.join("build-info"), "wine-11.23-r1 patches:0001\n").unwrap();
+        assert_eq!(
+            radiowine_info(&wine).as_deref(),
+            Some("wine-11.23-r1 patches:0001")
+        );
     }
 }

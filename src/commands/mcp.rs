@@ -19,6 +19,15 @@ Assistant > Manage MCP Servers > Enable Studio as MCP server";
 /// # Errors
 /// Returns an error when the executable path is unknown or not UTF-8.
 pub fn print_config() -> Result<ExitCode> {
+    write_stdout(&format!("{}\n", client_config_json()?))?;
+    Ok(ExitCode::SUCCESS)
+}
+
+/// MCP client configuration JSON pointing at this executable.
+///
+/// # Errors
+/// Returns an error when the executable path is unknown or not UTF-8.
+pub fn client_config_json() -> Result<String> {
     let exe = std::env::current_exe().io_context("locating radiostrap executable")?;
     let exe = exe
         .to_str()
@@ -26,8 +35,7 @@ pub fn print_config() -> Result<ExitCode> {
     let config = serde_json::json!({
         "mcpServers": { "Roblox_Studio": { "command": exe, "args": ["mcp"] } }
     });
-    write_stdout(&format!("{config}\n"))?;
-    Ok(ExitCode::SUCCESS)
+    Ok(config.to_string())
 }
 
 /// Command line (program and args) that starts the MCP server inside the prefix.

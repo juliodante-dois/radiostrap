@@ -7,7 +7,7 @@ use super::write_stdout;
 use crate::context::Context;
 use crate::error::Result;
 use crate::paths::find_in_path;
-use crate::{deploy, runner};
+use crate::{deploy, registry, rojo, runner};
 
 /// Severity of a check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,6 +132,60 @@ fn studio_checks(ctx: &Context, runner: &dyn runner::Runner, checks: &mut Vec<Ch
     }
 }
 
+fn rojo_checks(ctx: &Context, runner: &dyn runner::Runner, checks: &mut Vec<Check>) {
+    let cli = rojo::cli_version();
+    let plugin = rojo::installed_version(&ctx.dirs).filter(|_| rojo::plugin_path(runner).is_file());
+    match (cli, plugin) {
+        (Some(cli), Some(plugin)) if cli == plugin => {
+            checks.push(check(Level::Ok, format!("rojo CLI {cli}, plugin {plugin}")));
+        }
+        (Some(cli), Some(plugin)) => checks.push(check(
+            Level::Warn,
+            format!("Rojo plugin {plugin} differs from CLI {cli}; run `radiostrap rojo-plugin`"),
+        )),
+        (Some(_), None) => checks.push(check(
+            Level::Warn,
+            "Rojo plugin missing; run `radiostrap rojo-plugin`",
+        )),
+        (None, Some(plugin)) => checks.push(check(Level::Ok, format!("Rojo plugin {plugin}"))),
+        (None, None) => {}
+    }
+}
+
+fn dialog_checks(runner: &dyn runner::Runner, checks: &mut Vec<Check>) {
+    match runner::radiowine_info(runner.binary()) {
+        Some(info) => checks.push(check(
+            Level::Ok,
+            format!("radiowine {info}: portal file dialogs and dock fix active"),
+        )),
+        None => checks.push(check(
+            Level::Warn,
+            "stock Wine/Proton: native file dialogs and dock-panel fix need radiowine \
+             (~/Projetos/kaiserlabs/radiowine)",
+        )),
+    }
+    let portal = registry::command_output(
+        "gdbus",
+        &[
+            "introspect",
+            "--session",
+            "--dest",
+            "org.freedesktop.portal.Desktop",
+            "--object-path",
+            "/org/freedesktop/portal/desktop",
+        ],
+    );
+    if portal.is_some_and(|text| text.contains("org.freedesktop.portal.FileChooser")) {
+        checks.push(check(Level::Ok, "xdg-desktop-portal FileChooser available"));
+    } else {
+        checks.push(check(
+            Level::Warn,
+            "xdg-desktop-portal FileChooser missing; install xdg-desktop-portal and a backend \
+             (gtk, kde, gnome)",
+        ));
+    }
+}
+
 fn handler_check(checks: &mut Vec<Check>) {
     let query = first_line(Command::new("xdg-mime").args([
         "query",
@@ -157,6 +211,8 @@ pub fn collect(ctx: &Context) -> Vec<Check> {
     tool_checks(&mut checks);
     if let Some(runner) = runner {
         studio_checks(ctx, &*runner, &mut checks);
+        rojo_checks(ctx, &*runner, &mut checks);
+        dialog_checks(&*runner, &mut checks);
     }
     handler_check(&mut checks);
     checks

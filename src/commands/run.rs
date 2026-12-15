@@ -8,7 +8,15 @@ use crate::banner::{self, BannerInfo};
 use crate::context::Context;
 use crate::error::{Error, Result};
 use crate::runner::Runner;
-use crate::{deploy, fflags, runner, studio, theme};
+use crate::{deploy, dialogs, fflags, fonts, registry, rojo, runner, studio, theme};
+
+/// Registry sections applied before every launch: theme, fonts, file-dialog policy.
+fn prefix_settings(ctx: &Context) -> Vec<String> {
+    let mut sections: Vec<String> = theme::section(ctx).into_iter().collect();
+    sections.push(fonts::reg_section(fonts::host_smoothing()));
+    sections.push(dialogs::reg_section(ctx.config.studio.file_dialog));
+    sections
+}
 
 /// Collect what the banner reports.
 fn banner_info(ctx: &Context, runner: &dyn Runner) -> Result<BannerInfo> {
@@ -25,6 +33,7 @@ fn banner_info(ctx: &Context, runner: &dyn Runner) -> Result<BannerInfo> {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         runner: runner.kind().to_owned(),
         runner_binary: runner.binary().to_path_buf(),
+        radiowine: runner::radiowine_info(runner.binary()),
         studio_version: deploy::installed_version(ctx)?.map(|v| v.to_string()),
         renderer: studio.renderer.to_string(),
         display: studio.display.to_string(),
@@ -57,8 +66,11 @@ pub fn run(ctx: &Context, args: &[OsString]) -> Result<ExitCode> {
             "Studio not installed; run `radiostrap install`".to_owned(),
         ));
     }
-    if let Err(error) = theme::apply(ctx, &*runner) {
-        log::warn!("could not apply theme: {error}");
+    if let Err(error) = registry::import(ctx, &*runner, &prefix_settings(ctx)) {
+        log::warn!("could not apply prefix settings: {error}");
+    }
+    if let Err(error) = rojo::refresh(ctx, &*runner) {
+        log::warn!("could not update the Rojo plugin: {error}");
     }
     let status = studio::launch(ctx, &*runner, args)?;
     log::info!("Studio exited: {status}");

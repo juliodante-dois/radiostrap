@@ -27,8 +27,20 @@ pub fn package_url(version: &Version, file: &str) -> String {
 /// # Errors
 /// Returns an error when the file cannot be read.
 pub fn md5_of(path: &Path) -> Result<String> {
+    hex_digest::<Md5>(path)
+}
+
+/// Lowercase hex SHA-256 of a file.
+///
+/// # Errors
+/// Returns an error when the file cannot be read.
+pub fn sha256_hex_of(path: &Path) -> Result<String> {
+    hex_digest::<sha2::Sha256>(path)
+}
+
+fn hex_digest<D: Digest>(path: &Path) -> Result<String> {
     let mut file = File::open(path).io_context(format!("opening {}", path.display()))?;
-    let mut hasher = Md5::new();
+    let mut hasher = D::new();
     let mut buffer = vec![0_u8; 64 * 1024].into_boxed_slice();
     loop {
         let read = file
@@ -55,6 +67,35 @@ fn fetch_once(http: &Http, url: &str, part: &Path) -> Result<()> {
     writer
         .flush()
         .io_context(format!("writing {}", part.display()))
+}
+
+/// Download `url` to `dest` through `dest.part` (one retry), then rename into place.
+///
+/// When `sha256` is given the download must match it (lowercase hex).
+///
+/// # Errors
+/// Returns an error on network or I/O failure, or a checksum mismatch.
+pub fn fetch_file(http: &Http, url: &str, dest: &Path, sha256: Option<&str>) -> Result<()> {
+    if let Some(dir) = dest.parent() {
+        fs::create_dir_all(dir).io_context(format!("creating {}", dir.display()))?;
+    }
+    let mut part = dest.as_os_str().to_owned();
+    part.push(".part");
+    let part = PathBuf::from(part);
+    if let Err(first) = fetch_once(http, url, &part) {
+        log::warn!("{first}; retrying once");
+        thread::sleep(Duration::from_secs(1));
+        fetch_once(http, url, &part)?;
+    }
+    if let Some(expected) = sha256 {
+        let actual = sha256_hex_of(&part)?;
+        if actual != expected {
+            return Err(Error::Deploy(format!(
+                "sha256 mismatch for {url}: expected {expected}, got {actual}"
+            )));
+        }
+    }
+    fs::rename(&part, dest).io_context(format!("renaming {}", part.display()))
 }
 
 /// Download `package` into `dir` (reusing a verified file) and return its path.

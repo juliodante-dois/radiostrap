@@ -50,6 +50,31 @@ pub enum ThemeSetting {
     Dark,
 }
 
+/// Native (portal) file dialogs policy for radiowine's patched comdlg32.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FileDialog {
+    /// Use the portal when one is available.
+    #[default]
+    Auto,
+    /// Always use the portal.
+    Always,
+    /// Keep Wine's own dialogs.
+    Never,
+}
+
+impl FileDialog {
+    /// Lowercase name, as in `config.toml`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Always => "always",
+            Self::Never => "never",
+        }
+    }
+}
+
 /// `[studio]` section.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -60,6 +85,8 @@ pub struct StudioConfig {
     pub webview: String,
     /// Theme applied to the prefix before launching Studio.
     pub theme: ThemeSetting,
+    /// Native file dialogs policy (needs a radiowine runner).
+    pub file_dialog: FileDialog,
     /// Graphics backend: `vulkan` (default), `dxvk` or `opengl`.
     pub renderer: Renderer,
     /// How Wine reaches the desktop: `xwayland` (default), `wayland` or `x11`.
@@ -76,6 +103,7 @@ impl Default for StudioConfig {
             extra_args: Vec::new(),
             webview: crate::deploy::webview::DEFAULT_VERSION.to_owned(),
             theme: ThemeSetting::Auto,
+            file_dialog: FileDialog::Auto,
             renderer: Renderer::default(),
             display: DisplayBackend::default(),
             virtual_desktop: String::new(),

@@ -6,6 +6,7 @@ pub mod install;
 pub mod kill;
 pub mod mcp;
 pub mod register;
+pub mod rojo;
 pub mod run;
 pub mod update;
 pub mod url;

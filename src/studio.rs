@@ -7,8 +7,8 @@ use std::process::ExitStatus;
 use crate::context::Context;
 use crate::deploy::{self, version};
 use crate::error::{Error, IoContext, Result};
-use crate::fflags;
 use crate::runner::Runner;
+use crate::{fflags, fonts};
 
 /// Launch Studio with `args` and wait for it to exit.
 ///
@@ -69,7 +69,11 @@ fn apply_settings(ctx: &Context, runner: &dyn Runner, installed: &version::Versi
         studio.renderer,
         effective.flags.len()
     );
-    fflags::apply(&version_dir, &effective.flags)
+    fflags::apply(&version_dir, &effective.flags)?;
+    if let Err(error) = fonts::ensure_files(ctx, &version_dir) {
+        log::warn!("could not install fonts: {error}");
+    }
+    Ok(())
 }
 
 /// `explorer /desktop=...` arguments that put Studio in a Wine virtual desktop, or nothing.

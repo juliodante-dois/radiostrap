@@ -94,6 +94,14 @@ impl Dirs {
         self.data.join("studio-mcp")
     }
 
+    /// `wine` of the active radiowine build (`$XDG_DATA_HOME/radiowine/current/bin/wine`).
+    #[must_use]
+    pub fn radiowine_wine(&self) -> PathBuf {
+        self.data
+            .with_file_name("radiowine")
+            .join("current/bin/wine")
+    }
+
     /// Log directory path.
     #[must_use]
     pub fn logs(&self) -> PathBuf {

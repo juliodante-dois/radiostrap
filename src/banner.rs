@@ -22,6 +22,8 @@ pub struct BannerInfo {
     pub runner: String,
     /// Runner executable.
     pub runner_binary: PathBuf,
+    /// Radiowine build info when the runner is a radiowine build.
+    pub radiowine: Option<String>,
     /// Installed Studio version, if any.
     pub studio_version: Option<String>,
     /// Chosen renderer.
@@ -64,10 +66,11 @@ pub fn render(info: &BannerInfo) -> String {
     let mut line = |label: &str, value: String| {
         let _ = writeln!(out, "  {label:<10} {value}");
     };
-    line(
-        "runner",
-        format!("{} ({})", info.runner, info.runner_binary.display()),
-    );
+    let runner = match &info.radiowine {
+        Some(build) => format!("{} (radiowine {build})", info.runner),
+        None => format!("{} ({})", info.runner, info.runner_binary.display()),
+    };
+    line("runner", runner);
     line(
         "studio",
         info.studio_version
@@ -133,6 +136,7 @@ mod tests {
             version: "1.2.3".into(),
             runner: "umu".into(),
             runner_binary: "/usr/bin/umu-run".into(),
+            radiowine: None,
             studio_version: Some("version-abc".into()),
             renderer: "vulkan".into(),
             display: "xwayland".into(),

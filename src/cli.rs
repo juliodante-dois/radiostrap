@@ -14,7 +14,9 @@ use crate::paths::Dirs;
 
 /// Usage text.
 pub const USAGE: &str = "\
-Usage: radiostrap <COMMAND>
+Usage: radiostrap [--headless] [COMMAND]
+
+Without a command, radiostrap opens the GUI.
 
 Commands:
   install [--force]      Create the prefix and install the latest Roblox Studio
@@ -27,8 +29,10 @@ Commands:
   kill                   Stop all processes in the prefix
   config show|path       Show effective config or its path
   wine -- ARGS           Run a program inside the prefix
+  rojo-plugin [--version V] Install Rojo's Studio plugin (matches the rojo CLI)
 
 Options:
+  --headless             Never open the GUI (print help when no command is given)
   -h, --help             Print help
   -V, --version          Print version";
 
@@ -57,6 +61,10 @@ pub enum Command {
     ConfigPath,
     /// `wine`
     Wine(Vec<OsString>),
+    /// `rojo-plugin`
+    RojoPlugin { version: Option<String> },
+    /// No command with a display: open the GUI.
+    Gui,
     /// `--help`
     Help,
     /// `--version`
@@ -78,6 +86,8 @@ impl Command {
             Self::Kill => "kill",
             Self::ConfigShow | Self::ConfigPath => "config",
             Self::Wine(_) => "wine",
+            Self::RojoPlugin { .. } => "rojo-plugin",
+            Self::Gui => "gui",
             Self::Help | Self::Version => "help",
         }
     }
@@ -125,6 +135,19 @@ fn parse_mcp(parser: &mut lexopt::Parser) -> Result<Command> {
     Ok(Command::Mcp { print_config })
 }
 
+fn parse_rojo(parser: &mut lexopt::Parser) -> Result<Command> {
+    let mut version = None;
+    while let Some(arg) = parser.next().map_err(usage)? {
+        match arg {
+            Long("version") => {
+                version = Some(parser.value().map_err(usage)?.string().map_err(usage)?);
+            }
+            other => return Err(usage(other.unexpected())),
+        }
+    }
+    Ok(Command::RojoPlugin { version })
+}
+
 fn parse_subcommand(name: &str, parser: &mut lexopt::Parser) -> Result<Command> {
     match name {
         "install" => parse_install(parser),
@@ -150,8 +173,15 @@ fn parse_subcommand(name: &str, parser: &mut lexopt::Parser) -> Result<Command> 
             other => Err(Error::Usage(format!("unknown config action `{other}`"))),
         },
         "wine" => Ok(Command::Wine(rest(parser)?)),
+        "rojo-plugin" => parse_rojo(parser),
         other => Err(Error::Usage(format!("unknown command `{other}`"))),
     }
+}
+
+/// Whether a GUI can open: built with the `gui` feature and a display is reachable.
+fn gui_available() -> bool {
+    let set = |name| std::env::var_os(name).is_some_and(|v| !v.is_empty());
+    cfg!(feature = "gui") && (set("WAYLAND_DISPLAY") || set("DISPLAY"))
 }
 
 /// Parse arguments (without the program name).
@@ -159,15 +189,29 @@ fn parse_subcommand(name: &str, parser: &mut lexopt::Parser) -> Result<Command> 
 /// # Errors
 /// Returns [`Error::Usage`] for unknown commands or options.
 pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command> {
+    parse_with(args, gui_available())
+}
+
+/// [`parse`] with the GUI availability given; no command opens the GUI only when `gui` is true
+/// and `--headless` is absent.
+///
+/// # Errors
+/// Returns [`Error::Usage`] for unknown commands or options.
+pub fn parse_with(args: impl IntoIterator<Item = OsString>, gui: bool) -> Result<Command> {
     let mut parser = lexopt::Parser::from_args(args);
-    match parser.next().map_err(usage)? {
-        None | Some(Short('h') | Long("help")) => Ok(Command::Help),
-        Some(Short('V') | Long("version")) => Ok(Command::Version),
-        Some(Value(name)) => {
-            let name = name.string().map_err(usage)?;
-            parse_subcommand(&name, &mut parser)
+    let mut headless = false;
+    loop {
+        match parser.next().map_err(usage)? {
+            Some(Long("headless")) => headless = true,
+            None if gui && !headless => return Ok(Command::Gui),
+            None | Some(Short('h') | Long("help")) => return Ok(Command::Help),
+            Some(Short('V') | Long("version")) => return Ok(Command::Version),
+            Some(Value(name)) => {
+                let name = name.string().map_err(usage)?;
+                return parse_subcommand(&name, &mut parser);
+            }
+            Some(other) => return Err(usage(other.unexpected())),
         }
-        Some(other) => Err(usage(other.unexpected())),
     }
 }
 
@@ -200,7 +244,7 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> Result<ExitCode> {
         _ => {}
     }
     let mut ctx = build_context()?;
-    // MCP owns the terminal's streams: log to file only.
+    // MCP owns the terminal's streams: log to file only. The GUI logs to stderr too.
     ctx.session_log = crate::log::init(
         &ctx.dirs.logs(),
         !matches!(command, Command::Mcp { .. }),
@@ -230,8 +274,22 @@ fn dispatch(ctx: &Context, command: Command) -> Result<ExitCode> {
         Command::ConfigShow => commands::config::show(ctx),
         Command::ConfigPath => commands::config::path(ctx),
         Command::Wine(args) => commands::wine::run(ctx, &args),
+        Command::RojoPlugin { version } => commands::rojo::run(ctx, version),
+        Command::Gui => open_gui(ctx),
         Command::Help | Command::Version => Ok(ExitCode::SUCCESS),
     }
+}
+
+#[cfg(feature = "gui")]
+fn open_gui(ctx: &Context) -> Result<ExitCode> {
+    crate::gui::run(ctx)
+}
+
+#[cfg(not(feature = "gui"))]
+fn open_gui(_ctx: &Context) -> Result<ExitCode> {
+    Err(Error::Usage(
+        "this build has no GUI; rebuild with the `gui` feature".to_owned(),
+    ))
 }
 
 #[cfg(test)]
@@ -239,7 +297,19 @@ mod tests {
     use super::*;
 
     fn p(args: &[&str]) -> Result<Command> {
-        parse(args.iter().map(OsString::from))
+        parse_with(args.iter().map(OsString::from), false)
+    }
+
+    #[test]
+    fn gui_only_without_command_and_headless() {
+        let with_display = |args: &[&str]| parse_with(args.iter().map(OsString::from), true);
+        assert_eq!(with_display(&[]).unwrap(), Command::Gui);
+        assert_eq!(with_display(&["--headless"]).unwrap(), Command::Help);
+        assert_eq!(
+            with_display(&["--headless", "run"]).unwrap(),
+            Command::Run(vec![])
+        );
+        assert_eq!(with_display(&["doctor"]).unwrap(), Command::Doctor);
     }
 
     #[test]
@@ -263,6 +333,16 @@ mod tests {
             Command::Mcp { print_config: true }
         );
         assert_eq!(p(&["config", "path"]).unwrap(), Command::ConfigPath);
+        assert_eq!(
+            p(&["rojo-plugin", "--version", "7.7.1"]).unwrap(),
+            Command::RojoPlugin {
+                version: Some("7.7.1".into())
+            }
+        );
+        assert_eq!(
+            p(&["rojo-plugin"]).unwrap(),
+            Command::RojoPlugin { version: None }
+        );
         assert_eq!(
             p(&["url", "roblox-studio:x"]).unwrap(),
             Command::Url("roblox-studio:x".into())

@@ -17,6 +17,15 @@ toml = "1.2.3"
 ureq = "3.6.0"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
+# Optional GTK4/libadwaita front end (`gui` feature, on by default).
+gtk = { version = "0.11", package = "gtk4", features = ["v4_12"], optional = true }
+adw = { version = "0.9", package = "libadwaita", features = ["v1_5"], optional = true }
+toml_edit = { version = "0.25", optional = true }
+
+[features]
+default = ["gui"]
+gui = ["dep:gtk", "dep:adw", "dep:toml_edit"]
+
 [dev-dependencies]
 tempfile = "3.27.0"
 

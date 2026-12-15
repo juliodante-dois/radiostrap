@@ -15,7 +15,7 @@ cargo fmt --check
 ## Layout
 - `src/main.rs` — parse args, call `cli::run`, map `Result` to exit code (0 ok, 1 runtime, 2 usage).
 - `src/cli.rs` — `lexopt` parsing into `Command`, dispatch.
-- `src/commands/<name>.rs` — one subcommand each, taking `&Context`: `install update run url mcp register doctor kill config wine`.
+- `src/commands/<name>.rs` — one subcommand each, taking `&Context`: `install update run url mcp register doctor kill config wine rojo` (`rojo-plugin`).
 - `src/context.rs` — `Context { dirs, config, http }`.
 - `src/error.rs` — `Error` (`thiserror`), `Result`, `IoContext`.
 - `src/paths.rs` — `Dirs` (XDG), `find_in_path`.
@@ -29,11 +29,16 @@ cargo fmt --check
 - `src/runner/` — `Runner` trait, `Wine`, `Umu`, `select`. The only seam to Wine/Proton; keep Wine specifics here.
 - `src/deploy/` — `version` (latest lookup), `manifest` (parse), `layout` (package→dir map), `download` (md5, cache), `extract` (zip-slip guard), `mod` (install).
 - `src/deploy/webview.rs` — Edge `WebView2` runtime install (Microsoft update API, pinned version, SHA-256 check); Studio's login/Assistant UI need it.
-- `src/theme.rs` — write a `.reg` that makes Wine follow the desktop's light/dark preference (XDG portal via `gdbus`, then `gsettings`); applied by `run`.
+- `src/registry.rs` — `run` imports one `.reg` (`<data>/prefix-settings.reg`) built from theme, fonts and dialog sections with a single `regedit /S`; `command_output` helper.
+- `src/theme.rs` — `.reg` section that makes Wine follow the desktop's light/dark preference (XDG portal via `gdbus`, then `gsettings`).
+- `src/fonts.rs` — copies Studio's `content/fonts/SourceSansPro-*.ttf` and Selawik 1.01 (SHA-256 pinned, OFL) into `C:\windows\Fonts` before launch; `.reg` section: `Segoe UI*`→`Selawik*` replacements, `WindowMetrics` fonts = Source Sans Pro 9pt, ClearType from `xrdb` `Xft.rgba` / gsettings. Values from TuxBlox, unverified against Windows.
+- `src/dialogs.rs` — `studio.file_dialog` → `HKCU\Software\Wine\X11 Driver\FileDialogPortal` (read only by radiowine's patched comdlg32).
+- `src/rojo.rs` — Rojo plugin: `Rojo.rbxm` from the GitHub release matching `rojo --version` (else latest) → `%LOCALAPPDATA%\Roblox\Plugins\RojoManagedPlugin.rbxm` (unverified that Studio under Wine loads it from there); `run` refreshes it when the CLI version changes.
+- `src/gui/` (feature `gui`, default) — GTK4/libadwaita window: Studio actions (each spawns `radiostrap <cmd>` as a child), settings (saved through `src/config_edit.rs` with `toml_edit`, comments kept), AI & Rojo, logs.
 - `src/studio.rs` — launch `RobloxStudioBeta.exe` through the runner.
 - `src/desktop.rs` — `.desktop` entry rendering and `xdg-mime` registration.
 
-Running `radiostrap` with no arguments prints help; Studio starts only with `radiostrap run`.
+Running `radiostrap` with no arguments opens the GUI when built with `gui` and a display is set; `--headless` (or a `--no-default-features` build) prints help instead. Studio starts only with `radiostrap run` (or the GUI's Run button).
 
 Data: prefix `~/.local/share/radiostrap/prefix`, `current-version`, `downloads/`; logs `~/.local/state/radiostrap/logs`; config `~/.config/radiostrap/config.toml`. Studio is installed in the prefix at `%LOCALAPPDATA%\Roblox\Versions\<version>\` (Windows layout).
 
@@ -44,6 +49,7 @@ Data: prefix `~/.local/share/radiostrap/prefix`, `current-version`, `downloads/`
 - Functions ≤ ~40 lines, one job; modules have a `//!` doc line; public items documented; names are full words.
 - Errors carry context (path/URL/command); user-facing messages say what to do next.
 - Never write to stdout except `doctor`, `config show|path`, `mcp --print-config`, `--help`, `--version`; everything else uses `log` (the `run` banner goes to stderr).
+- GUI code never blocks the GTK main loop: blocking work goes through `gio::spawn_blocking`, long actions run as child processes.
 - `unsafe` is forbidden (`unsafe_code = "forbid"`); no hot path here justifies it. Lift the lint only with a measured benchmark and a `// SAFETY:` comment.
 - Pure logic (manifest parse, desktop entry, command construction) separated from I/O so it is unit-testable; no tests that hit the network or need Wine (put those behind `#[ignore]`).
 - Never touch user dirs in tests; use `Dirs::under(tempdir)`.
@@ -59,6 +65,7 @@ renderer = "vulkan" # "vulkan" | "dxvk" | "opengl"
 theme = "auto"      # "auto" | "light" | "dark"
 display = "xwayland" # "xwayland" | "wayland" (native Wine driver) | "x11" (Xorg)
 virtual_desktop = ""  # e.g. "1920x1080": run Studio in a Wine virtual desktop
+file_dialog = "auto"  # "auto" | "always" | "never": portal file dialogs (radiowine runner only)
 webview = "144.0.3719.92"   # "" disables WebView2 install
 extra_args = []
 [studio.fflags]     # bool, integer or string; renderer FFlags override conflicting entries
@@ -70,10 +77,10 @@ DFIntTaskSchedulerTargetFps = 144
 Release profile: `opt-level = 2`, fat LTO, `codegen-units = 1`, `panic = "abort"`, `strip = true`.
 
 ## Known limits (stock Wine/Proton)
-- Dock panels drag badly because winex11 hands drags of owned windows to the window manager (`_NET_WM_MOVERESIZE`), so Studio never sees the position updates it needs to show dock guides. TuxBlox fixes it with a patched Wine (`winex11.drv/window.c`, `X11DRV_SysCommand`: owned windows keep win32u's own move loop). Radiostrap cannot patch Wine; `studio.virtual_desktop` or a patched `runner.wine_bin` are the options.
+- Dock panels drag badly because winex11 hands drags of owned windows to the window manager (`_NET_WM_MOVERESIZE`), so Studio never sees the position updates it needs to show dock guides. TuxBlox fixes it with a patched Wine (`winex11.drv/window.c`, `X11DRV_SysCommand`: owned windows keep win32u's own move loop). Radiostrap does not build Wine; the sibling repo `~/Projetos/kaiserlabs/radiowine` builds Wine with that fix plus portal file dialogs into `~/.local/share/radiowine/current`, which `runner.kind = "auto"`/`"wine"` prefer (`Dirs::radiowine_wine`, build info in `share/radiowine/build-info`). `studio.virtual_desktop` is the stock-Wine fallback.
 
 ## Dependencies policy
-Current set: `lexopt`, `serde`, `toml`, `serde_json`, `ureq` (rustls), `zip` (deflate only), `md-5`, `sha2`, `thiserror`, `log`; dev: `tempfile`. Own logger instead of `env_logger`. `native-tls` is not allowed.
+Current set: `lexopt`, `serde`, `toml`, `serde_json`, `ureq` (rustls), `zip` (deflate only), `md-5`, `sha2`, `thiserror`, `log`; optional (`gui` feature, default on): `gtk4` (as `gtk`), `libadwaita` (as `adw`), `toml_edit`; dev: `tempfile`. `cargo clippy --all-targets --no-default-features -- -D warnings` must stay clean too. Own logger instead of `env_logger`. `native-tls` is not allowed.
 
 ## Roblox CDN facts
 Verified against version `0.750.0.7502041`:

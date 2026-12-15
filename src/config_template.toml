@@ -22,6 +22,9 @@
 # Wine colour theme.  Values: "auto" (follow the desktop) | "light" | "dark"
 # theme = "auto"
 
+# Native (xdg-desktop-portal) file dialogs; needs a radiowine build as the runner.  Values: "auto" | "always" | "never"
+# file_dialog = "auto"
+
 # Edge WebView2 runtime version (needed for login). "" disables the install.
 # webview = "144.0.3719.92"
 

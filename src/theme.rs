@@ -1,14 +1,10 @@
 //! Make Wine's colours follow the desktop's light/dark preference.
 
-use std::ffi::OsString;
 use std::fmt::Write as _;
-use std::fs;
-use std::process::Command;
 
 use crate::config::ThemeSetting;
 use crate::context::Context;
-use crate::error::{Error, IoContext, Result};
-use crate::runner::Runner;
+use crate::registry::command_output;
 
 /// `(name, "r g b")` Windows colour entries (palette matches Vinegar's GNOME-style themes).
 type Palette = &'static [(&'static str, &'static str)];
@@ -81,11 +77,10 @@ const LIGHT: Palette = &[
     ("WindowText", "0 0 0"),
 ];
 
-/// Render the `.reg` file that switches the prefix to the dark or light theme.
+/// Render the `.reg` section that switches the prefix to the dark or light theme.
 #[must_use]
-pub fn render_reg(dark: bool) -> String {
-    let mut out = String::from("Windows Registry Editor Version 5.00\r\n\r\n");
-    out.push_str(
+pub fn reg_section(dark: bool) -> String {
+    let mut out = String::from(
         "[HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ThemeManager]\r\n\
          \"ColorName\"=-\r\n\"DllName\"=-\r\n\"SizeName\"=-\r\n\
          \"LoadedBefore\"=\"0\"\r\n\"ThemeActive\"=\"0\"\r\n\r\n",
@@ -101,16 +96,8 @@ pub fn render_reg(dark: bool) -> String {
     for (name, rgb) in if dark { DARK } else { LIGHT } {
         let _ = write!(out, "\"{name}\"=\"{rgb}\"\r\n");
     }
+    out.push_str("\r\n");
     out
-}
-
-fn output_of(program: &str, args: &[&str]) -> Option<String> {
-    let output = Command::new(program)
-        .args(args)
-        .output()
-        .ok()
-        .filter(|o| o.status.success())?;
-    Some(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// Interpret the portal's `color-scheme` reply (`(<<uint32 1>>,)`): 1 = dark.
@@ -127,7 +114,7 @@ pub fn parse_portal_scheme(reply: &str) -> Option<bool> {
 /// Ask the desktop: XDG portal first, then GNOME gsettings. `None` when unknown.
 #[must_use]
 pub fn system_prefers_dark() -> Option<bool> {
-    let portal = output_of(
+    let portal = command_output(
         "gdbus",
         &[
             "call",
@@ -145,18 +132,16 @@ pub fn system_prefers_dark() -> Option<bool> {
     if let Some(dark) = portal.as_deref().and_then(parse_portal_scheme) {
         return Some(dark);
     }
-    let scheme = output_of(
+    let scheme = command_output(
         "gsettings",
         &["get", "org.gnome.desktop.interface", "color-scheme"],
     )?;
     Some(scheme.contains("prefer-dark"))
 }
 
-/// Apply the configured theme to the prefix. Does nothing when the preference is unknown.
-///
-/// # Errors
-/// Returns an error when the `.reg` file cannot be written or imported.
-pub fn apply(ctx: &Context, runner: &dyn Runner) -> Result<()> {
+/// The configured theme as a `.reg` section; `None` when the preference is unknown.
+#[must_use]
+pub fn section(ctx: &Context) -> Option<String> {
     let preferred = match ctx.config.studio.theme {
         ThemeSetting::Dark => Some(true),
         ThemeSetting::Light => Some(false),
@@ -164,29 +149,10 @@ pub fn apply(ctx: &Context, runner: &dyn Runner) -> Result<()> {
     };
     let Some(dark) = preferred else {
         log::debug!("system theme unknown; leaving Wine theme unchanged");
-        return Ok(());
+        return None;
     };
-    let path = ctx.dirs.data.join("theme.reg");
-    fs::create_dir_all(&ctx.dirs.data)
-        .io_context(format!("creating {}", ctx.dirs.data.display()))?;
-    fs::write(&path, render_reg(dark)).io_context(format!("writing {}", path.display()))?;
     log::debug!("applying {} theme", if dark { "dark" } else { "light" });
-    let args = [
-        OsString::from("regedit"),
-        OsString::from("/S"),
-        path.into_os_string(),
-    ];
-    let status = runner
-        .command(&args)
-        .status()
-        .io_context(format!("importing theme via {}", runner.binary().display()))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(Error::Runner(format!(
-            "regedit theme import failed: {status}"
-        )))
-    }
+    Some(reg_section(dark))
 }
 
 #[cfg(test)]
@@ -195,10 +161,10 @@ mod tests {
 
     #[test]
     fn reg_dark_vs_light() {
-        let dark = render_reg(true);
+        let dark = reg_section(true);
         assert!(dark.contains("\"AppsUseLightTheme\"=dword:00000000"));
         assert!(dark.contains("\"Window\"=\"29 29 32\""));
-        let light = render_reg(false);
+        let light = reg_section(false);
         assert!(light.contains("\"AppsUseLightTheme\"=dword:00000001"));
         assert!(light.contains("\"Window\"=\"255 255 255\""));
     }
