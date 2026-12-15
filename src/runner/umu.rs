@@ -5,6 +5,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::display::DisplayBackend;
+
 use super::{Runner, build_command, wineserver_for};
 
 /// Runs programs with `umu-run`.
@@ -13,6 +15,7 @@ pub struct Umu {
     prefix: PathBuf,
     base_env: Vec<(String, String)>,
     user_env: BTreeMap<String, String>,
+    display: DisplayBackend,
 }
 
 impl Umu {
@@ -23,12 +26,13 @@ impl Umu {
         prefix: PathBuf,
         proton_path: Option<PathBuf>,
         user_env: BTreeMap<String, String>,
+        display: DisplayBackend,
     ) -> Self {
         let proton = proton_path.map_or_else(
             || "GE-Proton".to_owned(),
             |path| path.to_string_lossy().into_owned(),
         );
-        let base_env = vec![
+        let mut base_env = vec![
             (
                 "WINEPREFIX".to_owned(),
                 prefix.to_string_lossy().into_owned(),
@@ -41,11 +45,13 @@ impl Umu {
                 super::DLL_OVERRIDES.to_owned(),
             ),
         ];
+        base_env.extend(display.env(true));
         Self {
             bin,
             prefix,
             base_env,
             user_env,
+            display,
         }
     }
 }
@@ -65,7 +71,13 @@ impl Runner for Umu {
     }
 
     fn command(&self, args: &[OsString]) -> Command {
-        build_command(&self.bin, args, &self.base_env, &self.user_env)
+        build_command(
+            &self.bin,
+            args,
+            &self.base_env,
+            &self.user_env,
+            self.display.unset(),
+        )
     }
 
     fn kill_command(&self) -> Command {
@@ -75,6 +87,7 @@ impl Runner for Umu {
             &[OsString::from("-k")],
             &self.base_env,
             &self.user_env,
+            self.display.unset(),
         )
     }
 }
@@ -90,6 +103,7 @@ mod tests {
             "/p".into(),
             None,
             BTreeMap::new(),
+            DisplayBackend::Wayland,
         );
         let cmd = umu.command(&[]);
         assert_eq!(cmd.get_program(), "/usr/bin/umu-run");
@@ -98,6 +112,11 @@ mod tests {
             env.get(std::ffi::OsStr::new("PROTONPATH")),
             Some(&Some("GE-Proton".as_ref()))
         );
+        assert_eq!(
+            env.get(std::ffi::OsStr::new("PROTON_ENABLE_WAYLAND")),
+            Some(&Some("1".as_ref()))
+        );
+        assert!(cmd.get_envs().any(|(k, v)| k == "DISPLAY" && v.is_none()));
         assert_eq!(
             env.get(std::ffi::OsStr::new("STORE")),
             Some(&Some("none".as_ref()))

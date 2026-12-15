@@ -38,11 +38,16 @@ pub(crate) fn build_command(
     args: &[OsString],
     base_env: &[(String, String)],
     user_env: &BTreeMap<String, String>,
+    unset: &[&str],
 ) -> Command {
     let mut command = Command::new(program);
     command.args(args);
     command.envs(base_env.iter().map(|(k, v)| (k, v)));
     command.envs(user_env);
+    // After the user env: the display backend decides which sockets the process may see.
+    for name in unset {
+        command.env_remove(name);
+    }
     command
 }
 
@@ -82,6 +87,7 @@ pub fn select_with(
 ) -> Result<Box<dyn Runner>> {
     let runner = &config.runner;
     // Renderer env first, user `[env]` on top.
+    let display = config.studio.display;
     let mut env = config.studio.renderer.env(&dirs.cache());
     env.extend(config.env.clone());
     let umu = || runner.umu_bin.clone().or_else(|| lookup("umu-run"));
@@ -92,10 +98,17 @@ pub fn select_with(
             dirs.prefix(),
             runner.proton_path.clone(),
             env.clone(),
+            display,
         ))
     };
     let make_wine = |bin| -> Box<dyn Runner> {
-        Box::new(Wine::new(bin, dirs.prefix(), user.to_owned(), env.clone()))
+        Box::new(Wine::new(
+            bin,
+            dirs.prefix(),
+            user.to_owned(),
+            env.clone(),
+            display,
+        ))
     };
     let missing = |what: &str| {
         Error::Runner(format!(

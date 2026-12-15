@@ -7,6 +7,7 @@ pub mod config;
 pub mod context;
 pub mod deploy;
 pub mod desktop;
+pub mod display;
 pub mod error;
 pub mod fflags;
 pub mod http;

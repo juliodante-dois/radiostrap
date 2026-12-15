@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::display::DisplayBackend;
 use crate::error::{Error, IoContext, Result};
 use crate::fflags::FlagValue;
 use crate::render::Renderer;
@@ -61,6 +62,10 @@ pub struct StudioConfig {
     pub theme: ThemeSetting,
     /// Graphics backend: `vulkan` (default), `dxvk` or `opengl`.
     pub renderer: Renderer,
+    /// How Wine reaches the desktop: `xwayland` (default), `wayland` or `x11`.
+    pub display: DisplayBackend,
+    /// Run Studio inside a Wine virtual desktop of this size (`"1920x1080"`); empty disables.
+    pub virtual_desktop: String,
     /// Extra `FFlags` written to `ClientAppSettings.json` (`[studio.fflags]`).
     pub fflags: BTreeMap<String, FlagValue>,
 }
@@ -72,6 +77,8 @@ impl Default for StudioConfig {
             webview: crate::deploy::webview::DEFAULT_VERSION.to_owned(),
             theme: ThemeSetting::Auto,
             renderer: Renderer::default(),
+            display: DisplayBackend::default(),
+            virtual_desktop: String::new(),
             fflags: BTreeMap::new(),
         }
     }
@@ -144,6 +151,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(cfg.studio.renderer, Renderer::OpenGl);
+        assert_eq!(cfg.studio.display, DisplayBackend::Xwayland);
         assert_eq!(
             cfg.studio.fflags.get("FFlagA"),
             Some(&FlagValue::Bool(true))

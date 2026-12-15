@@ -5,6 +5,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::display::DisplayBackend;
+
 use super::{Runner, build_command, wineserver_for};
 
 /// Runs programs with the `wine` binary.
@@ -14,6 +16,7 @@ pub struct Wine {
     user: String,
     base_env: Vec<(String, String)>,
     user_env: BTreeMap<String, String>,
+    display: DisplayBackend,
 }
 
 impl Wine {
@@ -24,8 +27,9 @@ impl Wine {
         prefix: PathBuf,
         user: String,
         user_env: BTreeMap<String, String>,
+        display: DisplayBackend,
     ) -> Self {
-        let base_env = vec![
+        let mut base_env = vec![
             (
                 "WINEPREFIX".to_owned(),
                 prefix.to_string_lossy().into_owned(),
@@ -37,12 +41,14 @@ impl Wine {
                 super::DLL_OVERRIDES.to_owned(),
             ),
         ];
+        base_env.extend(display.env(false));
         Self {
             bin,
             prefix,
             user,
             base_env,
             user_env,
+            display,
         }
     }
 }
@@ -64,7 +70,13 @@ impl Runner for Wine {
     }
 
     fn command(&self, args: &[OsString]) -> Command {
-        build_command(&self.bin, args, &self.base_env, &self.user_env)
+        build_command(
+            &self.bin,
+            args,
+            &self.base_env,
+            &self.user_env,
+            self.display.unset(),
+        )
     }
 
     fn kill_command(&self) -> Command {
@@ -73,6 +85,7 @@ impl Runner for Wine {
             &[OsString::from("-k")],
             &self.base_env,
             &self.user_env,
+            self.display.unset(),
         )
     }
 }
@@ -84,7 +97,13 @@ mod tests {
     #[test]
     fn command_env_and_program() {
         let user_env = BTreeMap::from([("WINEDEBUG".to_owned(), "err+all".to_owned())]);
-        let wine = Wine::new("/usr/bin/wine".into(), "/p".into(), "bob".into(), user_env);
+        let wine = Wine::new(
+            "/usr/bin/wine".into(),
+            "/p".into(),
+            "bob".into(),
+            user_env,
+            DisplayBackend::Xwayland,
+        );
         let cmd = wine.command(&[OsString::from("a.exe")]);
         assert_eq!(cmd.get_program(), "/usr/bin/wine");
         let env: BTreeMap<_, _> = cmd.get_envs().collect();

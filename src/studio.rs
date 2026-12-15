@@ -38,8 +38,10 @@ pub fn launch(ctx: &Context, runner: &dyn Runner, args: &[OsString]) -> Result<E
         Ok(_) => {}
         Err(error) => log::debug!("update check skipped: {error}"),
     }
+    ctx.config.studio.display.preflight_env()?;
     apply_settings(ctx, runner, &installed)?;
-    let mut command_args = vec![exe.into_os_string()];
+    let mut command_args = desktop_prefix(&ctx.config.studio.virtual_desktop, args)?;
+    command_args.push(exe.into_os_string());
     command_args.extend(ctx.config.studio.extra_args.iter().map(OsString::from));
     command_args.extend_from_slice(args);
     log::info!("starting Studio {installed} via {}", runner.kind());
@@ -68,4 +70,50 @@ fn apply_settings(ctx: &Context, runner: &dyn Runner, installed: &version::Versi
         effective.flags.len()
     );
     fflags::apply(&version_dir, &effective.flags)
+}
+
+/// `explorer /desktop=...` arguments that put Studio in a Wine virtual desktop, or nothing.
+///
+/// Wine then moves windows itself instead of asking the window manager, which keeps dock-panel
+/// drags inside Wine's own loop (unverified: depends on the Wine build).
+/// Browser sign-in hand-offs (`roblox-studio-auth:`) must reach the running Studio, so they skip it.
+fn desktop_prefix(spec: &str, args: &[OsString]) -> Result<Vec<OsString>> {
+    if spec.is_empty() {
+        return Ok(Vec::new());
+    }
+    let valid = spec.split_once('x').is_some_and(|(w, h)| {
+        w.parse::<u32>().is_ok_and(|v| v > 0) && h.parse::<u32>().is_ok_and(|v| v > 0)
+    });
+    if !valid {
+        return Err(Error::Config {
+            path: std::path::PathBuf::from("studio.virtual_desktop"),
+            message: format!("{spec:?} is not WIDTHxHEIGHT, e.g. \"1920x1080\""),
+        });
+    }
+    let is_auth = args
+        .first()
+        .is_some_and(|arg| arg.to_string_lossy().starts_with("roblox-studio-auth:"));
+    if is_auth {
+        return Ok(Vec::new());
+    }
+    Ok(vec![
+        OsString::from("explorer"),
+        OsString::from(format!("/desktop=radiostrap,{spec}")),
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn virtual_desktop_arguments() {
+        assert_eq!(desktop_prefix("", &[]).unwrap().len(), 0);
+        let args = desktop_prefix("1920x1080", &[]).unwrap();
+        assert_eq!(args, ["explorer", "/desktop=radiostrap,1920x1080"]);
+        assert!(desktop_prefix("1920x", &[]).is_err());
+        assert!(desktop_prefix("0x5", &[]).is_err());
+        let auth = [OsString::from("roblox-studio-auth:abc")];
+        assert_eq!(desktop_prefix("1920x1080", &auth).unwrap().len(), 0);
+    }
 }
