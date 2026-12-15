@@ -1,45 +1,73 @@
 # Radiostrap
 
-Install, update and run **Roblox Studio** on Linux through Wine or Proton ([umu-launcher](https://github.com/Open-Wine-Components/umu-launcher)), with Studio's official MCP server exposed to AI clients on the host.
+Install, update and run **Roblox Studio** on Linux through Wine or Proton ([umu-launcher](https://github.com/Open-Wine-Components/umu-launcher)). It also exposes Studio's official MCP server to AI clients on the host (Claude Code, Cursor, etc.).
 
-Studio only. No player client, no overlays.
+Studio only. No player client, no overlays. Ships a CLI and a GTK4/libadwaita GUI.
 
 ## Install
 
+### 1. Dependencies
+
+You need a Rust toolchain (1.85+, edition 2024; use [rustup](https://rustup.rs) if your distro's is older), `just`, GTK 4 + libadwaita 1.5+ (GUI), a runner (Wine or umu-launcher), and a few desktop tools (`xdg-mime`, `gdbus`).
+
+**Arch**
 ```sh
-./install.sh            # builds with cargo, installs to ~/.local/bin/radiostrap
+sudo pacman -S --needed base-devel rust just pkgconf gtk4 libadwaita glib2 xdg-utils wine
+# or Proton instead of plain Wine (AUR): yay -S umu-launcher
+```
+**Fedora**
+```sh
+sudo dnf install gcc pkgconf-pkg-config rust cargo just gtk4-devel libadwaita-devel glib2 xdg-utils wine
+# or Proton instead of plain Wine: sudo dnf install umu-launcher
+```
+**Debian / Ubuntu**
+```sh
+sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libglib2.0-bin xdg-utils wine just
+curl https://sh.rustup.rs -sSf | sh   # distro rustc is usually too old
+```
+Needs Debian 13+ or Ubuntu 24.04+ (older releases ship libadwaita < 1.5). `just` is not packaged on some releases: `cargo install just`.
+
+For a CLI-only build, GTK and libadwaita are not needed: `just release-cli`.
+
+### 2. Build and install
+
+```sh
+git clone https://github.com/juliodante-dois/radiostrap
+cd radiostrap
+just install            # builds and installs to ~/.local/bin/radiostrap
 ```
 
-Needs Rust (`cargo`), `wine` or `umu-run`, GTK 4 and libadwaita (for the GUI), and `~/.local/bin` in `PATH`. `./install.sh --uninstall` removes the binary. For a CLI-only build without GTK: `cargo build --release --no-default-features`.
+Make sure `~/.local/bin` is in your `PATH`. `just uninstall` removes the binary (config, data and logs are kept).
+
+### 3. First run
+
+```sh
+radiostrap install      # download Studio + WebView2 into the prefix, register URL handlers
+radiostrap run          # start Studio
+```
 
 ## Use
 
 ```sh
-radiostrap install      # download Studio + WebView2 into the prefix, register URL handlers
-radiostrap run          # start Studio (prints the active config)
+radiostrap              # open the GUI (needs a display)
 radiostrap update       # install the latest Studio version
 radiostrap doctor       # check runner, install, URL handler, Rojo, file dialogs
 radiostrap kill         # stop Studio and the Wine server
+radiostrap register     # re-take the roblox-studio URL handlers (e.g. after Vinegar)
 radiostrap rojo-plugin  # install Rojo's Studio plugin (matches `rojo --version`)
 radiostrap --help
 ```
 
-Run with no arguments, `radiostrap` opens the GUI (Studio actions, settings, AI & Rojo, logs). `radiostrap --headless` never opens it and prints help instead.
-
-Every `run` also:
-- maps Segoe UI to Selawik and uses Studio's own Source Sans Pro for Wine's UI fonts, so text looks like on Windows;
-- keeps Rojo's plugin in step with the `rojo` CLI on `PATH` (`rojo plugin install` cannot find Studio on Linux);
-- writes the file-dialog policy read by [radiowine](../radiowine).
-
-## Native file dialogs and dock panels (radiowine)
-
-Stock Wine shows its own file and folder pickers (Script Sync's "Sync with Directory" included) and hands dock-panel drags to the window manager. The sibling `radiowine` repo builds Wine 11.23 with xdg-desktop-portal dialogs and an owned-window move fix. Once built (`~/.local/share/radiowine/current/bin/wine`), `runner.kind = "auto"` and `"wine"` use it automatically; `studio.file_dialog = "auto" | "always" | "never"` picks the dialog policy. umu/Proton keeps the stock dialogs.
+Every `run` also maps Segoe UI to Selawik (text looks like Windows), keeps Rojo's plugin in step with the `rojo` CLI, and writes the file-dialog policy.
 
 ## Config
 
-The first run creates `~/.config/radiostrap/config.toml` with every option as a commented example. Main ones:
+`~/.config/radiostrap/config.toml` is created on first run with every option as a commented example.
 
 ```toml
+[runner]
+kind = "auto"             # auto | wine | umu
+
 [studio]
 renderer = "vulkan"       # vulkan | dxvk | opengl
 display = "xwayland"      # xwayland | wayland | x11
@@ -57,6 +85,10 @@ DFIntTaskSchedulerTargetFps = 144
 
 `radiostrap run` writes `~/.local/share/radiostrap/studio-mcp` and prints its path. Use it as the stdio server command in your AI client, and enable MCP in Studio (Assistant → Manage MCP Servers). `radiostrap mcp --print-config` prints a ready JSON snippet.
 
+## Better Wine: radiowine
+
+Stock Wine shows its own file pickers and drags dock panels badly. The sibling `radiowine` project builds a patched Wine with portal file dialogs and a dock-drag fix. When built (`~/.local/share/radiowine/current/bin/wine`), `runner.kind = "auto"` uses it. Without it, try `studio.virtual_desktop`. Proton keeps the stock dialogs.
+
 ## Files
 
 | What | Where |
@@ -65,13 +97,28 @@ DFIntTaskSchedulerTargetFps = 144
 | Prefix and Studio | `~/.local/share/radiostrap/` |
 | Logs (one per session) | `~/.local/state/radiostrap/logs/` |
 
-## Known limits
+## FAQ
 
-Docking panels can misbehave on stock Wine. Use radiowine, or try `studio.virtual_desktop`. See `AGENTS.md`.
+### Why does this exist, if there is Vinegar?
+Vinegar isn't good enough for my needs. There is also TuxBlox, but it doesn't work well on my machine and is pretty unusable.
+
+### Is this vibecoded?
+Yes, it is, idc. I just needed a fast solution.
+
+### Do you accept contributions?
+Yes, but when contributing, say whether you used AI or not. Be civilized. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Development
 
 ```sh
-cargo build && cargo test && cargo clippy --all-targets -- -D warnings && cargo fmt --check
-cargo clippy --all-targets --no-default-features -- -D warnings   # CLI-only build
+just debug      # debug build
+just release    # optimized build
+just dist       # release tarball + sha256 in dist/
+just check      # fmt, clippy (with and without GUI), tests
 ```
+
+See [AGENTS.md](AGENTS.md) for layout and code rules.
+
+## License
+
+[GPL-3.0-or-later](LICENSE). Copies and derivatives must stay open under the same license.

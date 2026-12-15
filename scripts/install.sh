@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build radiostrap and install it for the current user. No root needed.
-# Usage: ./install.sh [--uninstall]   (BIN_DIR overrides the target, default ~/.local/bin)
+# Usage: just install [--uninstall]   (BIN_DIR overrides the target, default ~/.local/bin)
 set -eu
 
 bin_dir="${BIN_DIR:-${XDG_BIN_HOME:-$HOME/.local/bin}}"
@@ -17,7 +17,7 @@ if ! command -v cargo >/dev/null 2>&1; then
     exit 1
 fi
 
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 cargo build --release --locked
 mkdir -p "$bin_dir"
 install -m 755 target/release/radiostrap "$target"

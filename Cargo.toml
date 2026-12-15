@@ -3,7 +3,9 @@ name = "radiostrap"
 version = "0.1.0"
 edition = "2024"
 description = "Install, update and run Roblox Studio on Linux with AI (MCP) support"
-license = "MIT"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/juliodante-dois/radiostrap"
+readme = "README.md"
 
 [dependencies]
 lexopt = "0.3.2"
