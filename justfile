@@ -1,6 +1,6 @@
 # Radiostrap task runner. `just` lists recipes.
 
-export PATH := env_var('HOME') / ".cargo/bin" + ":" + env_var('PATH')
+export PATH := env('HOME') / ".cargo/bin" + ":" + env('PATH') # env_var is deprecated.
 
 default:
     @just --list
