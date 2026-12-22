@@ -12,6 +12,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use log::{Level, LevelFilter, Log, Metadata, Record};
 
+/// Log target for records that must reach the session file but not stderr.
+pub const FILE_ONLY: &str = "file-only";
+
 /// Session files kept in the log directory.
 const KEEP_SESSIONS: usize = 20;
 
@@ -30,7 +33,7 @@ impl Log for Logger {
         if !self.enabled(record.metadata()) {
             return;
         }
-        if self.stderr {
+        if self.stderr && record.target() != FILE_ONLY {
             eprintln!("[{}] {}", record.level(), record.args());
         }
         if let Ok(mut guard) = self.file.lock()

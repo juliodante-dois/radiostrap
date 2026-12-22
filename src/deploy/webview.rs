@@ -4,12 +4,13 @@
 //! version, verify its SHA-256, and run it inside the prefix.
 
 use std::fs::{self, File};
-use std::io::{BufWriter, Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
+use super::download::fetch_file;
 use crate::context::Context;
 use crate::error::{Error, IoContext, Result};
 use crate::http::Http;
@@ -117,22 +118,17 @@ fn download_installer(version: &str, target: &Path) -> Result<()> {
         None,
     )?;
     let runtime = pick_runtime(&info, version)?;
-    let part = target.with_extension("part");
-    let file = File::create(&part).io_context(format!("creating {}", part.display()))?;
-    let mut writer = BufWriter::new(file);
+    let unverified = target.with_extension("unverified");
     log::info!("downloading WebView2 runtime {version}");
-    http.download(&runtime.url, &mut writer)?;
-    writer
-        .flush()
-        .io_context(format!("writing {}", part.display()))?;
-    let actual = sha256_base64_of(&part)?;
+    fetch_file(&http, &runtime.url, &unverified, None)?;
+    let actual = sha256_base64_of(&unverified)?;
     if actual != runtime.sha256_base64 {
         return Err(Error::Deploy(format!(
             "sha256 mismatch for {}: expected {}, got {actual}",
             runtime.url, runtime.sha256_base64
         )));
     }
-    fs::rename(&part, target).io_context(format!("renaming {}", part.display()))
+    fs::rename(&unverified, target).io_context(format!("renaming {}", unverified.display()))
 }
 
 fn run_checked(runner: &dyn Runner, args: &[&str], what: &str) -> Result<std::process::ExitStatus> {

@@ -258,7 +258,9 @@ pub fn run(args: impl IntoIterator<Item = OsString>) -> Result<ExitCode> {
         Ok(false) => {}
         Err(error) => log::warn!("could not create the example config: {error}"),
     }
+    // `main` already prints the error on stderr; record it in the session log too.
     dispatch(&ctx, command)
+        .inspect_err(|error| log::error!(target: crate::log::FILE_ONLY, "{error}"))
 }
 
 fn dispatch(ctx: &Context, command: Command) -> Result<ExitCode> {

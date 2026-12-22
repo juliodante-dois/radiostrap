@@ -19,7 +19,9 @@ impl Default for Http {
 }
 
 impl Http {
-    /// Create a client: 30s connect timeout, 300s per request.
+    /// Create a client: 30s to connect, 60s for response headers and for each read.
+    ///
+    /// No total limit: a large download on a slow link must be able to finish.
     #[must_use]
     pub fn new() -> Self {
         Self::with_roots(None)
@@ -40,7 +42,8 @@ impl Http {
             .https_only(true)
             .tls_config(tls.build())
             .timeout_connect(Some(Duration::from_secs(30)))
-            .timeout_global(Some(Duration::from_secs(300)))
+            .timeout_recv_response(Some(Duration::from_secs(60)))
+            .timeout_per_read(Some(Duration::from_secs(60)))
             .build();
         Self {
             agent: config.into(),
