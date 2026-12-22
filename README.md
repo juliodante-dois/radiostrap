@@ -8,7 +8,12 @@
 # Radiostrap
 
 Roblox Studio on Linux. Ships a CLI and a GTK4/libadwaita GUI.
+
 Install, update and run **Roblox Studio** on Linux through Wine or Proton ([umu-launcher](https://github.com/Open-Wine-Components/umu-launcher)). It also exposes Studio's official MCP server to AI clients on the host (Claude Code, Cursor, etc.).
+
+**This is *experimental* software. We will try our best to help you if needed.**
+
+Roblox Corporation does not endorse or support this project.
 
 ## Install from Source
 
@@ -35,7 +40,7 @@ Needs Debian 13+ or Ubuntu 24.04+ (older releases ship libadwaita < 1.5). `just`
 
 For a CLI-only build, GTK and libadwaita are not needed: `just release-cli`.
 
-### 2. Build and install
+### 2. Build and install or uninstall
 
 ```sh
 git clone https://github.com/juliodante-dois/radiostrap
@@ -43,7 +48,12 @@ cd radiostrap
 just install            # builds and installs to ~/.local/bin/radiostrap
 ```
 
-Make sure `~/.local/bin` is in your `PATH`. `just uninstall` removes the binary (config, data and logs are kept).
+Make sure `~/.local/bin` is in your `PATH`.
+
+If you want to **uninstall** it:
+```sh
+just uninstall          # removes the binary; config, data and logs are kept
+```
 
 ### 3. First run
 
