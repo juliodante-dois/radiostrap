@@ -8,6 +8,7 @@ pub mod mcp;
 pub mod register;
 pub mod rojo;
 pub mod run;
+pub mod self_update;
 pub mod update;
 pub mod url;
 pub mod wine;

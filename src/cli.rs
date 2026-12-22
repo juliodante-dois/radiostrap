@@ -21,6 +21,7 @@ Without a command, radiostrap opens the GUI.
 Commands:
   install [--force]      Create the prefix and install the latest Roblox Studio
   update                 Install the latest Studio if newer
+  self-update [--check]  Install the latest Radiostrap if newer (--check only looks)
   run [-- ARGS]          Launch Studio
   url URI                Open a roblox-studio: / roblox-studio-auth: URI
   mcp [--print-config]   Bridge Studio's MCP server over stdio
@@ -43,6 +44,8 @@ pub enum Command {
     Install { force: bool },
     /// `update`
     Update,
+    /// `self-update`
+    SelfUpdate { check_only: bool },
     /// `run`
     Run(Vec<OsString>),
     /// `url`
@@ -78,6 +81,7 @@ impl Command {
         match self {
             Self::Install { .. } => "install",
             Self::Update => "update",
+            Self::SelfUpdate { .. } => "self-update",
             Self::Run(_) => "run",
             Self::Url(_) => "url",
             Self::Mcp { .. } => "mcp",
@@ -124,6 +128,17 @@ fn parse_install(parser: &mut lexopt::Parser) -> Result<Command> {
     Ok(Command::Install { force })
 }
 
+fn parse_self_update(parser: &mut lexopt::Parser) -> Result<Command> {
+    let mut check_only = false;
+    while let Some(arg) = parser.next().map_err(usage)? {
+        match arg {
+            Long("check") => check_only = true,
+            other => return Err(usage(other.unexpected())),
+        }
+    }
+    Ok(Command::SelfUpdate { check_only })
+}
+
 fn parse_mcp(parser: &mut lexopt::Parser) -> Result<Command> {
     let mut print_config = false;
     while let Some(arg) = parser.next().map_err(usage)? {
@@ -152,6 +167,7 @@ fn parse_subcommand(name: &str, parser: &mut lexopt::Parser) -> Result<Command> 
     match name {
         "install" => parse_install(parser),
         "update" => finish(parser, Command::Update),
+        "self-update" => parse_self_update(parser),
         "run" => Ok(Command::Run(rest(parser)?)),
         "url" => {
             let uri = parser.value().map_err(usage)?.string().map_err(usage)?;
@@ -232,6 +248,8 @@ fn build_context() -> Result<Context> {
 /// Returns any error produced by parsing or by the command.
 pub fn run(args: impl IntoIterator<Item = OsString>) -> Result<ExitCode> {
     let command = parse(args)?;
+    // Remember the path before a self-update can replace the file.
+    let _ = crate::paths::executable();
     match command {
         Command::Help => {
             return commands::write_stdout(&format!("{USAGE}\n")).map(|()| ExitCode::SUCCESS);
@@ -267,6 +285,7 @@ fn dispatch(ctx: &Context, command: Command) -> Result<ExitCode> {
     match command {
         Command::Install { force } => commands::install::run(ctx, force),
         Command::Update => commands::update::run(ctx),
+        Command::SelfUpdate { check_only } => commands::self_update::run(ctx, check_only),
         Command::Run(args) => commands::run::run(ctx, &args),
         Command::Url(uri) => commands::url::run(ctx, &uri),
         Command::Mcp { .. } => commands::mcp::run(ctx),
@@ -333,6 +352,14 @@ mod tests {
         assert_eq!(
             p(&["mcp", "--print-config"]).unwrap(),
             Command::Mcp { print_config: true }
+        );
+        assert_eq!(
+            p(&["self-update"]).unwrap(),
+            Command::SelfUpdate { check_only: false }
+        );
+        assert_eq!(
+            p(&["self-update", "--check"]).unwrap(),
+            Command::SelfUpdate { check_only: true }
         );
         assert_eq!(p(&["config", "path"]).unwrap(), Command::ConfigPath);
         assert_eq!(

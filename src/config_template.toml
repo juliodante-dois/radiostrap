@@ -37,6 +37,10 @@
 # DFIntTaskSchedulerTargetFps = 144
 # FFlagHandleAltEnterFullscreenManually = false
 
+# Tell you when a newer Radiostrap is out. Nothing is installed until you ask for it.
+# [updates]
+# check = true
+
 # Extra environment variables for every Wine/Proton call (applied after the renderer's).
 # [env]
 # DXVK_HUD = "fps"

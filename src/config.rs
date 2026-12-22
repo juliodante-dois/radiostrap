@@ -112,6 +112,20 @@ impl Default for StudioConfig {
     }
 }
 
+/// `[updates]` section.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct UpdatesConfig {
+    /// Look for a newer Radiostrap when the GUI opens or Studio starts.
+    pub check: bool,
+}
+
+impl Default for UpdatesConfig {
+    fn default() -> Self {
+        Self { check: true }
+    }
+}
+
 /// Whole configuration file.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -120,6 +134,8 @@ pub struct Config {
     pub runner: RunnerConfig,
     /// Studio settings.
     pub studio: StudioConfig,
+    /// Radiostrap's own updates.
+    pub updates: UpdatesConfig,
     /// Extra environment variables for every runner invocation.
     pub env: BTreeMap<String, String>,
 }

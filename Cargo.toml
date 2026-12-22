@@ -8,6 +8,8 @@ repository = "https://github.com/juliodante-dois/radiostrap"
 readme = "README.md"
 
 [dependencies]
+# Ed25519 for self-update signatures; already in the tree through ureq's rustls.
+aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys"] }
 lexopt = "0.3.2"
 log = { version = "0.4.35", features = ["std"] }
 md-5 = "0.11.0"

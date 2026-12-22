@@ -4,14 +4,15 @@ use std::process::ExitCode;
 
 use crate::context::Context;
 use crate::desktop;
-use crate::error::{IoContext, Result};
+use crate::error::Result;
+use crate::paths;
 
 /// Run `radiostrap register`.
 ///
 /// # Errors
 /// Returns an error when the desktop entry cannot be written or registered.
 pub fn run(ctx: &Context) -> Result<ExitCode> {
-    let exe = std::env::current_exe().io_context("locating radiostrap executable")?;
+    let exe = paths::executable()?;
     desktop::register(&ctx.dirs, &exe)?;
     Ok(ExitCode::SUCCESS)
 }

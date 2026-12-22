@@ -23,5 +23,6 @@ pub mod registry;
 pub mod render;
 pub mod rojo;
 pub mod runner;
+pub mod selfupdate;
 pub mod studio;
 pub mod theme;

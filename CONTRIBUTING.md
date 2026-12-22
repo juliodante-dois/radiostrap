@@ -32,6 +32,13 @@ Build dependencies are listed in the [README](README.md#install).
 3. `just check` must pass.
 4. Say how you tested it (distro, Wine or Proton, Studio version) and whether AI was used.
 
+## Releasing (maintainer)
+
+Bump the version in `Cargo.toml` and `Cargo.lock`, commit, then push a `v<version>` tag. CI builds the binaries and signs `update-manifest.signed` with the `UPDATE_SIGNING_KEY` secret of the `release` environment. The matching public key is `src/selfupdate/public_key.der`.
+
+- Key lost: installed copies can no longer self-update; users must install a new release by hand.
+- Key leaked: replace the secret and `public_key.der`. One release signed with the old key must carry the new public key to installed copies.
+
 ## License
 
 By contributing you agree your work is licensed under GPL-3.0-or-later, like the rest of the project.

@@ -10,10 +10,11 @@ Use `just` (see `justfile`): `just debug`, `just release`, `just dist`, `just ch
 - `src/commands/<name>.rs` — one subcommand each, taking `&Context`.
 - `src/runner/` — `Runner` trait, `Wine`, `Umu`. The only seam to Wine/Proton.
 - `src/deploy/` — Studio download, manifest, package layout, extract, WebView2.
+- `src/selfupdate/` — Radiostrap's own updates: signed manifest check (`manifest.rs`), atomic swap (`replace.rs`). Never install anything that skips `manifest::open` and `Update::verify`.
 - `src/gui/` — GTK4/libadwaita front end (feature `gui`, default). Actions run as child `radiostrap <cmd>` processes.
 - Prefix setup: `registry.rs` (single `.reg` import), `theme.rs`, `fonts.rs`, `dialogs.rs`, `render.rs`, `display.rs`, `fflags.rs`.
 - Other: `config.rs`/`config_edit.rs`, `paths.rs` (XDG `Dirs`), `log.rs`, `rojo.rs`, `studio.rs`, `desktop.rs`, `banner.rs`, `http.rs`, `error.rs`.
-- `scripts/` — `install.sh`, `dist.sh`. `justfile` wraps them.
+- `scripts/` — `install.sh`, `dist.sh`, `sign-update.sh` (release CI). `justfile` wraps them.
 
 Data: prefix `~/.local/share/radiostrap/prefix`; logs `~/.local/state/radiostrap/logs`; config `~/.config/radiostrap/config.toml` (TOML, unknown keys are errors). Studio lives in the prefix at `%LOCALAPPDATA%\Roblox\Versions\<version>\`.
 

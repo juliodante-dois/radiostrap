@@ -9,6 +9,7 @@ use super::{exit_code, write_stdout};
 use crate::context::Context;
 use crate::deploy;
 use crate::error::{Error, IoContext, Result};
+use crate::paths;
 use crate::runner::{self, Runner};
 
 const MCP_BAT_HELP: &str = "mcp.bat not found; launch Studio once and enable \
@@ -28,7 +29,7 @@ pub fn print_config() -> Result<ExitCode> {
 /// # Errors
 /// Returns an error when the executable path is unknown or not UTF-8.
 pub fn client_config_json() -> Result<String> {
-    let exe = std::env::current_exe().io_context("locating radiostrap executable")?;
+    let exe = paths::executable()?;
     let exe = exe
         .to_str()
         .ok_or_else(|| Error::Runner(format!("executable path {} is not UTF-8", exe.display())))?;
@@ -95,7 +96,7 @@ pub fn render_wrapper(exe: &std::path::Path) -> String {
 /// Returns an error when the executable path is unknown or the script cannot be written.
 pub fn ensure_wrapper(ctx: &Context) -> Result<std::path::PathBuf> {
     use std::os::unix::fs::PermissionsExt;
-    let exe = std::env::current_exe().io_context("locating radiostrap executable")?;
+    let exe = paths::executable()?;
     let path = ctx.dirs.mcp_wrapper();
     let content = render_wrapper(&exe);
     if std::fs::read_to_string(&path).ok().as_deref() != Some(content.as_str()) {

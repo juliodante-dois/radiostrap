@@ -8,13 +8,14 @@ use gtk::{gio, glib};
 
 use super::Shared;
 use crate::error::{IoContext, Result};
+use crate::paths;
 
 /// Start this executable with `args`.
 ///
 /// # Errors
 /// Returns an error when the executable cannot be found or started.
 pub fn spawn_self(args: &[&str]) -> Result<Child> {
-    let exe = std::env::current_exe().io_context("locating radiostrap executable")?;
+    let exe = paths::executable()?;
     Command::new(&exe)
         .args(args)
         .stdin(Stdio::null())

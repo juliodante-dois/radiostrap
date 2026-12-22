@@ -57,6 +57,7 @@ radiostrap run          # start Studio
 ```sh
 radiostrap              # open the GUI (needs a display)
 radiostrap update       # install the latest Studio version
+radiostrap self-update  # install the latest Radiostrap (--check only looks)
 radiostrap doctor       # check runner, install, URL handler, Rojo, file dialogs
 radiostrap kill         # stop Studio and the Wine server
 radiostrap register     # re-take the roblox-studio URL handlers (e.g. after Vinegar)
@@ -83,9 +84,18 @@ file_dialog = "auto"      # auto | always | never (radiowine only)
 
 [studio.fflags]
 DFIntTaskSchedulerTargetFps = 144
+
+[updates]
+check = true              # tell you when a newer Radiostrap is out
 ```
 
 `radiostrap config show` prints the effective config, `radiostrap config path` its location.
+
+## Updating Radiostrap
+
+Radiostrap looks for a new release when the GUI opens or `radiostrap run` starts Studio, and tells you. It installs nothing until you click **Update** or run `radiostrap self-update`.
+
+An update is installed only if it is newer and matches a manifest signed with the project's Ed25519 key, which is built into Radiostrap. The new binary must also start on your system before it replaces the old one. Copies owned by root or a package manager are left alone. Versions up to 0.1.3 have no updater: install 0.2.0 or later by hand once.
 
 ## AI (MCP)
 

@@ -7,6 +7,7 @@ use crate::context::Context;
 use crate::deploy::{self, version};
 use crate::desktop;
 use crate::error::{Error, IoContext, Result};
+use crate::paths;
 use crate::runner;
 
 /// Run `radiostrap install [--force]`.
@@ -39,9 +40,7 @@ pub fn run(ctx: &Context, force: bool) -> Result<ExitCode> {
 /// Make Radiostrap the handler for Studio URLs so browser login hands off to it.
 /// Failure is not fatal: `radiostrap register` can be run later.
 fn register_handlers(ctx: &Context) {
-    let result = std::env::current_exe()
-        .io_context("locating radiostrap executable")
-        .and_then(|exe| desktop::register(&ctx.dirs, &exe));
+    let result = paths::executable().and_then(|exe| desktop::register(&ctx.dirs, &exe));
     if let Err(error) = result {
         log::warn!("{error}; run `radiostrap register` to retry");
     }

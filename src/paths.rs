@@ -1,9 +1,11 @@
 //! XDG directory resolution and PATH lookup.
 
 use std::ffi::OsString;
+use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
-use crate::error::{Error, Result};
+use crate::error::{Error, IoContext, Result};
 
 /// Radiostrap directories.
 #[derive(Debug, Clone)]
@@ -125,6 +127,22 @@ impl Dirs {
     pub fn current_version_file(&self) -> PathBuf {
         self.data.join("current-version")
     }
+}
+
+/// Path of the running radiostrap executable, resolved once.
+///
+/// `cli::run` calls this at startup: after a self-update replaces the file, Linux reports the
+/// old path with a ` (deleted)` suffix.
+///
+/// # Errors
+/// Returns an I/O error when the path cannot be determined.
+pub fn executable() -> Result<PathBuf> {
+    static EXECUTABLE: LazyLock<io::Result<PathBuf>> = LazyLock::new(std::env::current_exe);
+    EXECUTABLE
+        .as_ref()
+        .cloned()
+        .map_err(|error| io::Error::new(error.kind(), error.to_string()))
+        .io_context("locating radiostrap executable")
 }
 
 /// Find an executable named `name` in `PATH`.

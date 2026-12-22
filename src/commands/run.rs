@@ -8,7 +8,7 @@ use crate::banner::{self, BannerInfo};
 use crate::context::Context;
 use crate::error::{Error, Result};
 use crate::runner::Runner;
-use crate::{deploy, dialogs, fflags, fonts, registry, rojo, runner, studio, theme};
+use crate::{deploy, dialogs, fflags, fonts, registry, rojo, runner, selfupdate, studio, theme};
 
 /// Registry sections applied before every launch: theme, fonts, file-dialog policy.
 fn prefix_settings(ctx: &Context) -> Vec<String> {
@@ -71,6 +71,9 @@ pub fn run(ctx: &Context, args: &[OsString]) -> Result<ExitCode> {
     }
     if let Err(error) = rojo::refresh(ctx, &*runner) {
         log::warn!("could not update the Rojo plugin: {error}");
+    }
+    if ctx.config.updates.check {
+        selfupdate::notify_in_background();
     }
     let status = studio::launch(ctx, &*runner, args)?;
     log::info!("Studio exited: {status}");

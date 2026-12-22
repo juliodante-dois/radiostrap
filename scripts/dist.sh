@@ -1,5 +1,6 @@
 #!/bin/sh
 # Build a release tarball in dist/: binary, LICENSE, README. Prints the path.
+# Also leaves the bare binary as dist/<name>.bin, which `radiostrap self-update` downloads.
 # Usage: scripts/dist.sh [--no-gui]
 set -eu
 
@@ -22,6 +23,7 @@ mkdir -p "$stage"
 install -m 755 target/release/radiostrap "$stage/radiostrap"
 cp LICENSE README.md "$stage/"
 tar -C dist -czf "$stage.tar.gz" "$name"
+mv "$stage/radiostrap" "$stage.bin"
 rm -rf "$stage"
 (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
 echo "dist/$name.tar.gz"

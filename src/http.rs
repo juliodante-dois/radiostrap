@@ -97,6 +97,20 @@ impl Http {
             .map_err(|e| Self::fail(url, e))
     }
 
+    /// GET `url` into memory, failing when the body is larger than `limit` bytes.
+    ///
+    /// # Errors
+    /// Returns [`Error::Http`] on network or status failure, or an oversized body.
+    pub fn get_bytes(&self, url: &str, limit: u64) -> Result<Vec<u8>> {
+        let mut response = self.agent.get(url).call().map_err(|e| Self::fail(url, e))?;
+        response
+            .body_mut()
+            .with_config()
+            .limit(limit)
+            .read_to_vec()
+            .map_err(|e| Self::fail(url, e))
+    }
+
     /// GET `url`, streaming the body into `out`. Returns bytes written.
     ///
     /// # Errors
