@@ -24,22 +24,31 @@ impl Http {
     /// No total limit: a large download on a slow link must be able to finish.
     #[must_use]
     pub fn new() -> Self {
-        Self::with_roots(None)
+        Self::build(None, true)
     }
 
     /// Client trusting only the Microsoft root CA (needed for the Edge update API).
     #[must_use]
     pub fn microsoft() -> Self {
-        Self::with_roots(Some(MICROSOFT_ROOT_PEM))
+        Self::build(Some(MICROSOFT_ROOT_PEM), true)
     }
 
-    fn with_roots(pem: Option<&[u8]>) -> Self {
+    /// Like [`Http::microsoft`], but plain `http://` URLs are allowed.
+    ///
+    /// Microsoft's download CDN hands out `http://` links and fails the TLS handshake on
+    /// `https://`. Only for files checked against a hash that was obtained over HTTPS.
+    #[must_use]
+    pub fn microsoft_cdn() -> Self {
+        Self::build(Some(MICROSOFT_ROOT_PEM), false)
+    }
+
+    fn build(pem: Option<&[u8]>, https_only: bool) -> Self {
         let mut tls = ureq::tls::TlsConfig::builder();
         if let Some(root) = pem.and_then(|pem| ureq::tls::Certificate::from_pem(pem).ok()) {
             tls = tls.root_certs(ureq::tls::RootCerts::new_with_certs(&[root]));
         }
         let config = ureq::Agent::config_builder()
-            .https_only(true)
+            .https_only(https_only)
             .tls_config(tls.build())
             .timeout_connect(Some(Duration::from_secs(30)))
             .timeout_recv_response(Some(Duration::from_secs(60)))
@@ -109,11 +118,30 @@ mod tests {
         listener.set_nonblocking(true).unwrap();
         let url = format!("http://{}/", listener.local_addr().unwrap());
         assert!(Http::new().get_text(&url).is_err());
+        assert!(Http::microsoft().get_text(&url).is_err());
         let accepted = listener.accept();
         assert!(
             matches!(&accepted, Err(e) if e.kind() == std::io::ErrorKind::WouldBlock),
             "client connected over plain http"
         );
+    }
+
+    #[test]
+    fn microsoft_cdn_downloads_over_plain_http() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0_u8; 1024];
+            let _ = std::io::Read::read(&mut stream, &mut request).unwrap();
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\ndata")
+                .unwrap();
+        });
+        let mut body = Vec::new();
+        Http::microsoft_cdn().download(&url, &mut body).unwrap();
+        server.join().unwrap();
+        assert_eq!(body, b"data");
     }
 
     #[test]

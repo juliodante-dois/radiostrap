@@ -112,15 +112,15 @@ pub fn install_dir(prefix: &Path, version: &str) -> PathBuf {
 }
 
 fn download_installer(version: &str, target: &Path) -> Result<()> {
-    let http = Http::microsoft();
-    let info = http.post_text(
+    let info = Http::microsoft().post_text(
         &format!("{API}/{version}/files?action=GenerateDownloadInfo"),
         None,
     )?;
     let runtime = pick_runtime(&info, version)?;
     let unverified = target.with_extension("unverified");
     log::info!("downloading WebView2 runtime {version}");
-    fetch_file(&http, &runtime.url, &unverified, None)?;
+    // The link is plain http; the SHA-256 below came from the API over HTTPS.
+    fetch_file(&Http::microsoft_cdn(), &runtime.url, &unverified, None)?;
     let actual = sha256_base64_of(&unverified)?;
     if actual != runtime.sha256_base64 {
         return Err(Error::Deploy(format!(
@@ -215,6 +215,15 @@ mod tests {
         assert_eq!(base64(b"fo"), "Zm8=");
         assert_eq!(base64(b"foo"), "Zm9v");
         assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    #[ignore = "network: downloads the ~185 MB runtime from Microsoft"]
+    fn downloads_pinned_runtime() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("webview.exe");
+        download_installer(DEFAULT_VERSION, &target).unwrap();
+        assert!(target.is_file());
     }
 
     #[test]
