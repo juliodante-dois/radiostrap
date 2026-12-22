@@ -160,8 +160,7 @@ fn dialog_checks(runner: &dyn runner::Runner, checks: &mut Vec<Check>) {
         )),
         None => checks.push(check(
             Level::Warn,
-            "stock Wine/Proton: native file dialogs and dock-panel fix need radiowine \
-             (~/Projetos/kaiserlabs/radiowine)",
+            "stock Wine/Proton: native file dialogs and dock-panel fix need radiowine",
         )),
     }
     let portal = registry::command_output(
